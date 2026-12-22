@@ -8,6 +8,12 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 1: kerangka aplikasi bertema Yukino Glass (sidebar Dashboard,
+  Cleaner, Startup, Valorant Boost, Pengaturan), dashboard baca-saja
+  (CPU, RAM, disk, GPU, versi Windows, aplikasi terberat yang bisa
+  di-minimize), deteksi mode administrator, deteksi slot RAM +
+  rekomendasi dual-channel, minimize ke system tray, konfigurasi dan
+  log lokal, icon bulu F, dan CI Windows (fmt, clippy, test, build).
 - Dokumen awal proyek: README, arsitektur teknis, roadmap, dan handoff.
 - Keputusan desain MVP v0.1.0: dashboard, disk/Windows cleaner dengan
   pratinjau, startup manager reversibel, Valorant Boost dasar, installer

@@ -35,6 +35,25 @@ lain. Baca ini dulu sebelum mengubah apa pun.
   paksa, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
+## Status terakhir
+
+- Milestone 1 selesai: kerangka egui bertema Yukino Glass + dashboard
+  baca-saja, deteksi admin otomatis, deteksi slot RAM, tray, konfigurasi
+  dan log lokal, icon bulu F (`assets/ferratune.ico`), CI Windows.
+- Tema resmi: Yukino Glass, lihat `docs/DESIGN.md`. Aturan tampilan:
+  tanpa nomor versi di UI, tanpa sebutan bahasa pemrograman di UI,
+  daftar panjang bisa di-minimize (default tertutup, state diingat),
+  label jujur.
+- Artwork karakter hasil generate boleh naik ke repo atas keputusan
+  pemilik (open source, tidak diperjualbelikan); catatan atribusi ada
+  di `docs/DESIGN.md`.
+- Berikutnya: diskusikan milestone 2 (Disk & Windows Cleaner dengan
+  pratinjau) sebelum membangun, sesuai aturan proyek.
+- Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses
+  game. Usulan auto-boost sisi sistem (power plan, tutup aplikasi
+  pilihan pengguna, senyapkan notifikasi, restore setelah game tutup)
+  belum diputuskan final.
+
 ## Mesin target pemilik
 
 Lenovo Legion, AMD Ryzen 7 7435HS, RTX 4050 Laptop GPU 6 GB, RAM 12 GB

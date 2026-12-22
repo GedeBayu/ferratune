@@ -1,14 +1,14 @@
 # Roadmap FerraTune
 
-Status: desain disepakati, kode belum ditulis. Urutan ini bisa berubah
+Status: milestone 1 (kerangka + dashboard) selesai; fitur lain menyusul. Urutan ini bisa berubah
 setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 
 ## v0.1.0 — MVP
 
-- [ ] Kerangka aplikasi egui: tab Dashboard, Cleaner, Startup, Valorant
-      Boost, Pengaturan; tema gelap; minimize ke system tray
-- [ ] Dashboard: CPU, RAM, disk, GPU, versi Windows, proses terberat
-- [ ] Deteksi slot RAM dan rekomendasi dual-channel bila hanya satu modul
+- [x] Kerangka aplikasi egui: tab Dashboard, Cleaner, Startup, Valorant
+      Boost, Pengaturan; tema Yukino Glass; minimize ke system tray
+- [x] Dashboard: CPU, RAM, disk, GPU, versi Windows, proses terberat
+- [x] Deteksi slot RAM dan rekomendasi dual-channel bila hanya satu modul
 - [ ] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
       laporan hasil, log
 - [ ] Startup Manager reversibel dengan label rekomendasi
@@ -17,7 +17,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 - [ ] Konfigurasi `config.toml`, log lokal, tanpa telemetri
 - [ ] Icon aplikasi dan installer Inno Setup
 - [ ] Periksa pembaruan dari GitHub Releases + verifikasi SHA-256
-- [ ] CI GitHub Actions: fmt, clippy, test, build; rilis dari tag versi
+- [x] CI GitHub Actions: fmt, clippy, test, build; rilis dari tag versi
 
 ## v0.2.0 — Service optimizer yang aman
 

@@ -1,0 +1,18 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Build & installer output
+/dist
+/installer/Output
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+
+# Local config & logs (never commit user data)
+*.local.toml
+*.log

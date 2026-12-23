@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 16: Deep Uninstaller bisa diurutkan (nama, terbesar,
+  terkecil) dan difilter (semua, bisa di-uninstall, terlindungi).
 - Milestone 15: Deep Uninstaller dari RenClean sebagai sub-tab
   Cleaner: daftar aplikasi, uninstaller resmi, pindai sisa dengan
   pratinjau, folder ke Recycle Bin, registry dicadangkan dulu.

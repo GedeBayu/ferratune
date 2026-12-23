@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 11: tombol tutup meminimalkan ke tray (bukan
+  menyembunyikan, yang menghentikan loop UI), aksi tray standby/cache
+  berjalan langsung dari handler tray.
 - Milestone 10: perbaikan akar bug jendela tidak muncul dari tray
   (permintaan tutup yang menetap menyembunyikan ulang jendela);
   identitas notifikasi dikembalikan agar notifikasi tetap muncul.

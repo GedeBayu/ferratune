@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 32: VoiceMixer lengkap dengan volume per aplikasi dan
+  Bind to master (tersimpan).
 - Milestone 31: tab VoiceMixer (panel VoiceMeeter, audio Windows,
   log diagnostik).
 - Milestone 30: grid parameter RenAccel benar-benar tiga kolom;

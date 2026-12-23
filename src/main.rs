@@ -6,10 +6,10 @@ mod boost;
 mod cleaner;
 mod config;
 mod platform;
+mod renaccel;
 mod startup;
 mod system_info;
 mod theme;
-#[cfg(windows)]
 mod tray;
 mod uninstaller;
 mod updater;

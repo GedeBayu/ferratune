@@ -1,6 +1,7 @@
 use crate::boost;
 use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
+use crate::renaccel::{self, Profile as AccelProfile, Store as AccelStore};
 use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
@@ -12,11 +13,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-const TABS: [&str; 5] = [
+const TABS: [&str; 6] = [
     "Dashboard",
     "Cleaner",
     "Startup",
     "Valorant Boost",
+    "RenAccel",
     "Pengaturan",
 ];
 
@@ -83,6 +85,10 @@ pub struct FerraTuneApp {
     remnant_selected: HashSet<String>,
     remnant_rx: Option<Receiver<(String, Vec<Remnant>)>>,
     uninstall_status: Option<String>,
+    accel: AccelStore,
+    accel_selected: usize,
+    accel_status: Option<String>,
+    accel_valo_sens: f64,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -172,6 +178,10 @@ impl FerraTuneApp {
             remnant_selected: HashSet::new(),
             remnant_rx: None,
             uninstall_status: None,
+            accel: renaccel::load_store(),
+            accel_selected: 0,
+            accel_status: None,
+            accel_valo_sens: 0.32,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -486,11 +496,13 @@ impl eframe::App for FerraTuneApp {
                     self.startup_tab(ui);
                 } else if self.config.tab == 3 {
                     self.boost_tab(ui);
+                } else if self.config.tab == 4 {
+                    self.renaccel_tab(ui);
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
-                        4 => self.settings(ui),
-                        tab => placeholder(ui, TABS[tab.min(4)]),
+                        5 => self.settings(ui),
+                        tab => placeholder(ui, TABS[tab.min(5)]),
                     });
                 }
             });
@@ -2069,6 +2081,298 @@ impl FerraTuneApp {
                     .small()
                     .color(theme::TEXT_DIM),
             );
+        });
+    }
+
+    fn renaccel_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("RenAccel").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        let raw_dir = renaccel::detect_rawaccel_dir(&self.accel.raw_accel_dir);
+        ui.label(
+            RichText::new(match &raw_dir {
+                Some(dir) => format!(
+                    "RawAccel terdeteksi: {} • Profil aktif: {}",
+                    dir.display(),
+                    self.accel.active
+                ),
+                None => {
+                    "RawAccel tidak terdeteksi. Isi folder RawAccel (berisi writer.exe) di bawah."
+                        .to_string()
+                }
+            })
+            .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        if self.accel_selected >= self.accel.profiles.len() {
+            self.accel_selected = 0;
+        }
+        ui.horizontal(|ui| {
+            let names: Vec<String> = self.accel.profiles.iter().map(|p| p.name.clone()).collect();
+            egui::ComboBox::from_id_salt("accel_profile")
+                .selected_text(names.get(self.accel_selected).cloned().unwrap_or_default())
+                .show_ui(ui, |ui| {
+                    for (i, name) in names.iter().enumerate() {
+                        ui.selectable_value(&mut self.accel_selected, i, name);
+                    }
+                });
+            if ui.button("Profil baru").clicked() {
+                let p = AccelProfile {
+                    name: format!("Profil {}", self.accel.profiles.len() + 1),
+                    ..AccelProfile::default()
+                };
+                self.accel.profiles.push(p);
+                self.accel_selected = self.accel.profiles.len() - 1;
+                renaccel::save_store(&self.accel);
+            }
+            if ui.button("Duplikat").clicked() {
+                let mut p = self.accel.profiles[self.accel_selected].clone();
+                p.name = format!("{} (Copy)", p.name);
+                self.accel.profiles.push(p);
+                self.accel_selected = self.accel.profiles.len() - 1;
+                renaccel::save_store(&self.accel);
+            }
+            if ui
+                .add_enabled(self.accel.profiles.len() > 1, egui::Button::new("Hapus"))
+                .clicked()
+            {
+                self.accel.profiles.remove(self.accel_selected);
+                self.accel_selected = 0;
+                renaccel::save_store(&self.accel);
+            }
+            if ui
+                .add_enabled(raw_dir.is_some(), egui::Button::new("Terapkan profil"))
+                .clicked()
+            {
+                renaccel::save_store(&self.accel);
+                let name = self.accel.profiles[self.accel_selected].name.clone();
+                let (ok, msg) = renaccel::apply_profile(&name);
+                if ok {
+                    self.accel.active = name;
+                }
+                self.accel_status = Some(msg);
+            }
+            if let Some(status) = &self.accel_status {
+                ui.label(RichText::new(status).color(theme::ACCENT));
+            }
+        });
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let idx = self.accel_selected;
+            let mut changed = false;
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let p = &mut self.accel.profiles[idx];
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Nama profil").color(theme::TEXT));
+                    changed |= ui.text_edit_singleline(&mut p.name).changed();
+                    ui.label(RichText::new("Mode").color(theme::TEXT));
+                    egui::ComboBox::from_id_salt("accel_mode")
+                        .selected_text(p.mode.clone())
+                        .show_ui(ui, |ui| {
+                            for mode in [
+                                "natural",
+                                "synchronous",
+                                "classic",
+                                "power",
+                                "jump",
+                                "noaccel",
+                            ] {
+                                if ui
+                                    .selectable_value(&mut p.mode, mode.to_string(), mode)
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                });
+                // Curve graph
+                let (rect, _) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 180.0),
+                    egui::Sense::hover(),
+                );
+                let painter = ui.painter_at(rect);
+                painter.rect_filled(
+                    rect,
+                    12.0,
+                    egui::Color32::from_rgba_unmultiplied(11, 18, 32, 160),
+                );
+                let max_x = 40.0f64;
+                let max_y = 2.0f64;
+                for i in 1..4 {
+                    let y = rect.top() + rect.height() * i as f32 / 4.0;
+                    painter.line_segment(
+                        [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                        egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgba_unmultiplied(127, 212, 255, 40),
+                        ),
+                    );
+                }
+                let points: Vec<egui::Pos2> = (0..=80)
+                    .map(|i| {
+                        let x = max_x * i as f64 / 80.0;
+                        let y = renaccel::eval_curve(p, x).clamp(0.0, max_y);
+                        egui::pos2(
+                            rect.left() + rect.width() * (x / max_x) as f32,
+                            rect.bottom() - rect.height() * (y / max_y) as f32,
+                        )
+                    })
+                    .collect();
+                painter.add(egui::Shape::line(
+                    points,
+                    egui::Stroke::new(2.0, theme::ACCENT),
+                ));
+                ui.label(
+                    RichText::new(
+                        "Sumbu X: kecepatan input (counts/ms) • Sumbu Y: pengali sensitivitas",
+                    )
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+                macro_rules! drag {
+                    ($label:expr, $field:ident, $speed:expr) => {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new($label).color(theme::TEXT));
+                            changed |= ui
+                                .add(egui::DragValue::new(&mut p.$field).speed($speed))
+                                .changed();
+                        });
+                    };
+                }
+                drag!("Sens multiplier", sens_mult, 0.01);
+                drag!("Input offset", input_offset, 0.1);
+                drag!("Output offset", output_offset, 0.01);
+                drag!("Y/X ratio", yx_ratio, 0.01);
+                drag!("Rotasi (derajat)", rotation, 0.1);
+                match p.mode.as_str() {
+                    "natural" => {
+                        drag!("Limit (batas atas)", limit, 0.05);
+                        drag!("Decay rate", decay_rate, 0.01);
+                    }
+                    "synchronous" => {
+                        drag!("Sync speed", sync_speed, 0.5);
+                        drag!("Motivity", motivity, 0.05);
+                        drag!("Gamma", gamma, 0.1);
+                        drag!("Smooth", smooth, 0.05);
+                    }
+                    "classic" => {
+                        drag!("Acceleration", acceleration, 0.001);
+                        drag!("Exponent", exponent_classic, 0.1);
+                        drag!("Cap X", cap_x, 1.0);
+                        drag!("Cap Y", cap_y, 0.05);
+                    }
+                    "power" => {
+                        drag!("Scale", scale, 0.05);
+                        drag!("Exponent power", exponent_power, 0.01);
+                        drag!("Cap X", cap_x, 1.0);
+                        drag!("Cap Y", cap_y, 0.05);
+                    }
+                    "jump" => {
+                        drag!("Jump speed (Cap X)", cap_x, 0.5);
+                        drag!("Output (Cap Y)", cap_y, 0.05);
+                        drag!("Smooth", smooth, 0.05);
+                    }
+                    _ => {}
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("DPI").color(theme::TEXT));
+                    changed |= ui.add(egui::DragValue::new(&mut p.dpi).speed(50)).changed();
+                    ui.label(RichText::new("Polling rate").color(theme::TEXT));
+                    changed |= ui
+                        .add(egui::DragValue::new(&mut p.poll).speed(125))
+                        .changed();
+                });
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Konverter sensitivitas Valorant")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Sens Valorant").color(theme::TEXT));
+                    ui.add(egui::DragValue::new(&mut self.accel_valo_sens).speed(0.01));
+                    let dpi = self.accel.profiles[idx].dpi as f64;
+                    let edpi = dpi * self.accel_valo_sens;
+                    let cm360 = if edpi > 0.0 {
+                        360.0 * 2.54 / (edpi * 0.07)
+                    } else {
+                        0.0
+                    };
+                    ui.label(
+                        RichText::new(format!("eDPI {edpi:.0} • {cm360:.1} cm/360"))
+                            .color(theme::ACCENT),
+                    );
+                });
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Profil otomatis & folder RawAccel")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                changed |= ui
+                    .checkbox(
+                        &mut self.accel.auto_switch,
+                        "Profil Otomatis: ganti profil saat Valorant dibuka/ditutup",
+                    )
+                    .changed();
+                let names: Vec<String> =
+                    self.accel.profiles.iter().map(|p| p.name.clone()).collect();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Saat Valorant:").color(theme::TEXT));
+                    egui::ComboBox::from_id_salt("accel_game_profile")
+                        .selected_text(self.accel.game_profile.clone())
+                        .show_ui(ui, |ui| {
+                            for name in &names {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.accel.game_profile,
+                                        name.clone(),
+                                        name,
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                    ui.label(RichText::new("Desktop:").color(theme::TEXT));
+                    egui::ComboBox::from_id_salt("accel_desktop_profile")
+                        .selected_text(self.accel.desktop_profile.clone())
+                        .show_ui(ui, |ui| {
+                            for name in &names {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.accel.desktop_profile,
+                                        name.clone(),
+                                        name,
+                                    )
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            }
+                        });
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Folder RawAccel").color(theme::TEXT));
+                    changed |= ui
+                        .text_edit_singleline(&mut self.accel.raw_accel_dir)
+                        .changed();
+                });
+            });
+            if changed {
+                renaccel::save_store(&self.accel);
+            }
         });
     }
 

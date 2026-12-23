@@ -267,6 +267,11 @@ pub fn spawn_watcher() {
                         set_power_plan(HIGH_PLAN);
                     }
                     set_timer_resolution(true);
+                    let store = crate::renaccel::load_store();
+                    if store.auto_switch {
+                        let (ok, msg) = crate::renaccel::apply_profile(&store.game_profile.clone());
+                        crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
+                    }
                     let notify_on = config.boost_notify;
                     notify(
                         notify_on,
@@ -299,6 +304,12 @@ pub fn spawn_watcher() {
                         set_power_plan(&plan);
                     }
                     set_timer_resolution(false);
+                    let store = crate::renaccel::load_store();
+                    if store.auto_switch {
+                        let (ok, msg) =
+                            crate::renaccel::apply_profile(&store.desktop_profile.clone());
+                        crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
+                    }
                     notify(
                         config.boost_notify,
                         "Boost selesai",

@@ -1,4 +1,4 @@
-use crate::cleaner::{self, CleanReport, ScanEvent, ScanResult};
+use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
@@ -16,6 +16,8 @@ const TABS: [&str; 5] = [
     "Valorant Boost",
     "Pengaturan",
 ];
+
+type DriveScan = (String, Vec<(std::path::PathBuf, u64)>, (u64, usize));
 
 pub struct FerraTuneApp {
     config: Config,
@@ -46,6 +48,20 @@ pub struct FerraTuneApp {
     installing_update: bool,
     install_rx: Option<Receiver<Result<(), String>>>,
     notes_expanded: bool,
+    include_recent_temp: bool,
+    cleaner_subtab: usize, // 0 = pembersih, 1 = analisis ruang disk
+    drive_selected: Option<String>,
+    drive_scanning: bool,
+    drive_junk: Option<DriveScan>,
+    drive_rx: Option<Receiver<DriveScan>>,
+    drive_cancel: Arc<AtomicBool>,
+    drive_report: Option<CleanReport>,
+    drive_clean_rx: Option<Receiver<CleanReport>>,
+    analysis: Option<DiskAnalysis>,
+    analysis_rx: Option<Receiver<DiskAnalysis>>,
+    analyzing: bool,
+    analysis_cancel: Arc<AtomicBool>,
+    delete_confirm: Option<std::path::PathBuf>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -102,6 +118,20 @@ impl FerraTuneApp {
             installing_update: false,
             install_rx: None,
             notes_expanded: false,
+            include_recent_temp: false,
+            cleaner_subtab: 0,
+            drive_selected: None,
+            drive_scanning: false,
+            drive_junk: None,
+            drive_rx: None,
+            drive_cancel: Arc::new(AtomicBool::new(false)),
+            drive_report: None,
+            drive_clean_rx: None,
+            analysis: None,
+            analysis_rx: None,
+            analyzing: false,
+            analysis_cancel: Arc::new(AtomicBool::new(false)),
+            delete_confirm: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -169,6 +199,28 @@ impl FerraTuneApp {
                 }
             }
         }
+        if let Some(rx) = &self.drive_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.drive_scanning = false;
+                self.drive_junk = Some(result);
+            }
+        }
+        if let Some(rx) = &self.drive_clean_rx {
+            if let Ok(report) = rx.try_recv() {
+                log_line(&format!(
+                    "Drive cleaner: freed {} bytes, {} deleted, {} skipped",
+                    report.freed_bytes, report.deleted_files, report.skipped_files
+                ));
+                self.drive_report = Some(report);
+                self.drive_junk = None;
+            }
+        }
+        if let Some(rx) = &self.analysis_rx {
+            if let Ok(analysis) = rx.try_recv() {
+                self.analyzing = false;
+                self.analysis = Some(analysis);
+            }
+        }
         if let Some(rx) = &self.clean_rx {
             if let Ok(report) = rx.try_recv() {
                 log_line(&format!(
@@ -219,7 +271,7 @@ impl FerraTuneApp {
         self.scanning = true;
         self.scan_cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
-        cleaner::spawn_scan(self.scan_cancel.clone(), tx);
+        cleaner::spawn_scan(self.scan_cancel.clone(), tx, self.include_recent_temp);
         self.scan_rx = Some(rx);
     }
 
@@ -231,6 +283,7 @@ impl FerraTuneApp {
         self.confirm_clean = false;
         self.cleaning = true;
         let scans = self.cleaner_scans.clone();
+        let include_recent = self.include_recent_temp;
         let elevated = self.snap.as_ref().map(|s| s.elevated).unwrap_or(false);
         let (tx, rx) = std::sync::mpsc::channel();
         self.clean_rx = Some(rx);
@@ -258,9 +311,14 @@ impl FerraTuneApp {
                         let result_path = std::env::temp_dir()
                             .join(format!("ferratune-clean-{}.json", std::process::id()));
                         let args = format!(
-                            "--helper-clean {} --result \"{}\"",
+                            "--helper-clean {} --result \"{}\"{}",
                             admin_ids.join(","),
-                            result_path.display()
+                            result_path.display(),
+                            if include_recent {
+                                " --include-recent"
+                            } else {
+                                ""
+                            }
                         );
                         if crate::platform::run_elevated(&args) {
                             if let Ok(json) = std::fs::read_to_string(&result_path) {
@@ -638,6 +696,25 @@ impl FerraTuneApp {
             .color(theme::TEXT_DIM),
         );
         ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui
+                .selectable_label(self.cleaner_subtab == 0, "Pembersih")
+                .clicked()
+            {
+                self.cleaner_subtab = 0;
+            }
+            if ui
+                .selectable_label(self.cleaner_subtab == 1, "Analisis Ruang Disk")
+                .clicked()
+            {
+                self.cleaner_subtab = 1;
+            }
+        });
+        ui.add_space(8.0);
+        if self.cleaner_subtab == 1 {
+            self.disk_analysis_tab(ui);
+            return;
+        }
 
         let selected = self.selected_categories();
         let selected_bytes: u64 = selected
@@ -676,6 +753,17 @@ impl FerraTuneApp {
                 }
             }
         });
+        ui.checkbox(
+            &mut self.include_recent_temp,
+            "Termasuk berkas sementara yang baru (kurang dari 24 jam)",
+        );
+        ui.label(
+            RichText::new(
+                "Berlaku pada pindaian berikutnya. Berkas yang sedang dipakai tetap dilewati.",
+            )
+            .small()
+            .color(theme::TEXT_DIM),
+        );
         ui.add_space(10.0);
 
         if let Some(report) = &self.clean_report {
@@ -852,6 +940,278 @@ impl FerraTuneApp {
             });
             ui.add_space(8.0);
         }
+
+        // Cleaner disk lain
+        ui.add_space(6.0);
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Cleaner disk lain").strong().color(theme::TEXT));
+            ui.label(
+                RichText::new(
+                    "Untuk drive selain sistem: Recycle Bin drive itu dan sampah umum \
+                     (Thumbs.db, berkas .tmp lebih dari 7 hari). Drive hanya disentuh \
+                     setelah kamu memilih dan mengonfirmasi.",
+                )
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            let drives: Vec<String> = self
+                .snap
+                .as_ref()
+                .map(|s| s.disks.iter().map(|d| d.mount.clone()).collect())
+                .unwrap_or_default();
+            ui.horizontal(|ui| {
+                for drive in &drives {
+                    let selected = self.drive_selected.as_deref() == Some(drive.as_str());
+                    if ui.selectable_label(selected, drive).clicked() {
+                        self.drive_selected = Some(drive.clone());
+                        self.drive_junk = None;
+                        self.drive_report = None;
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                if self.drive_scanning {
+                    ui.spinner();
+                    ui.label(RichText::new("Memindai drive…").color(theme::TEXT));
+                    if ui.button("Batal").clicked() {
+                        self.drive_cancel.store(true, Ordering::Relaxed);
+                    }
+                } else if ui
+                    .add_enabled(self.drive_selected.is_some(), egui::Button::new("Pindai drive"))
+                    .clicked()
+                {
+                    if let Some(drive) = self.drive_selected.clone() {
+                        self.drive_scanning = true;
+                        self.drive_junk = None;
+                        self.drive_report = None;
+                        self.drive_cancel = Arc::new(AtomicBool::new(false));
+                        let cancel = self.drive_cancel.clone();
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        self.drive_rx = Some(rx);
+                        std::thread::Builder::new()
+                            .name("ferratune-drive-scan".into())
+                            .spawn(move || {
+                                let root = std::path::PathBuf::from(&drive);
+                                let junk = cleaner::scan_drive_junk(&root, &cancel);
+                                let recycle =
+                                    crate::platform::recycle_bin_size_drive(Some(&drive));
+                                let _ = tx.send((drive, junk, recycle));
+                            })
+                            .expect("spawn drive scan");
+                    }
+                }
+            });
+            if let Some(report) = &self.drive_report {
+                ui.label(
+                    RichText::new(format!(
+                        "Selesai: terbebaskan {} dari {} berkas, {} dilewati.",
+                        fmt_bytes(report.freed_bytes),
+                        report.deleted_files,
+                        report.skipped_files
+                    ))
+                    .color(theme::ACCENT),
+                );
+            }
+            if let Some((drive, junk, recycle)) = self.drive_junk.clone() {
+                let junk_bytes: u64 = junk.iter().map(|(_, s)| s).sum();
+                ui.label(
+                    RichText::new(format!(
+                        "{}: sampah umum {} berkas (perkiraan {}), Recycle Bin {} berkas (perkiraan {})",
+                        drive,
+                        junk.len(),
+                        fmt_bytes(junk_bytes),
+                        recycle.1,
+                        fmt_bytes(recycle.0)
+                    ))
+                    .color(theme::TEXT),
+                );
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(!junk.is_empty(), egui::Button::new("Hapus sampah umum"))
+                        .clicked()
+                    {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        self.drive_clean_rx = Some(rx);
+                        let root = std::path::PathBuf::from(&drive);
+                        std::thread::Builder::new()
+                            .name("ferratune-drive-clean".into())
+                            .spawn(move || {
+                                let _ = tx.send(cleaner::delete_drive_junk(&root, &junk));
+                            })
+                            .expect("spawn drive clean");
+                    }
+                    if ui
+                        .add_enabled(recycle.1 > 0, egui::Button::new("Kosongkan Recycle Bin drive ini"))
+                        .clicked()
+                    {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        self.drive_clean_rx = Some(rx);
+                        let drive2 = drive.clone();
+                        let (bytes, count) = recycle;
+                        std::thread::Builder::new()
+                            .name("ferratune-drive-recycle".into())
+                            .spawn(move || {
+                                let mut report = CleanReport::default();
+                                if crate::platform::empty_recycle_bin_drive(&drive2) {
+                                    report.freed_bytes = bytes;
+                                    report.deleted_files = count;
+                                } else {
+                                    report.notes.push("Recycle Bin gagal dikosongkan.".into());
+                                }
+                                let _ = tx.send(report);
+                            })
+                            .expect("spawn drive recycle");
+                    }
+                });
+            }
+        });
+    }
+
+    fn disk_analysis_tab(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new(
+                "Pilih drive untuk melihat folder dan berkas terbesar. Pemindaian hanya \
+                 membaca; berkas yang kamu hapus dari sini masuk Recycle Bin, bukan hilang permanen.",
+            )
+            .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        let drives: Vec<String> = self
+            .snap
+            .as_ref()
+            .map(|s| s.disks.iter().map(|d| d.mount.clone()).collect())
+            .unwrap_or_default();
+        ui.horizontal(|ui| {
+            for drive in &drives {
+                let selected = self.drive_selected.as_deref() == Some(drive.as_str());
+                if ui.selectable_label(selected, drive).clicked() {
+                    self.drive_selected = Some(drive.clone());
+                }
+            }
+            if self.analyzing {
+                ui.spinner();
+                ui.label(RichText::new("Menganalisis…").color(theme::TEXT));
+                if ui.button("Batal").clicked() {
+                    self.analysis_cancel.store(true, Ordering::Relaxed);
+                }
+            } else if ui
+                .add_enabled(
+                    self.drive_selected.is_some(),
+                    egui::Button::new("Analisis drive"),
+                )
+                .clicked()
+            {
+                if let Some(drive) = self.drive_selected.clone() {
+                    self.analyzing = true;
+                    self.analysis = None;
+                    self.analysis_cancel = Arc::new(AtomicBool::new(false));
+                    let cancel = self.analysis_cancel.clone();
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.analysis_rx = Some(rx);
+                    std::thread::Builder::new()
+                        .name("ferratune-analysis".into())
+                        .spawn(move || {
+                            let root = std::path::PathBuf::from(&drive);
+                            let _ = tx.send(cleaner::analyze_drive(&root, &cancel));
+                        })
+                        .expect("spawn analysis");
+                }
+            }
+        });
+        ui.add_space(10.0);
+
+        if let Some(path) = self.delete_confirm.clone() {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!("Pindahkan ke Recycle Bin? {}", path.display()))
+                        .color(theme::TEXT),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Ya, pindahkan").clicked() {
+                        if crate::platform::move_to_recycle_bin(&path) {
+                            log_line(&format!("Moved to Recycle Bin: {}", path.display()));
+                            if let Some(a) = &mut self.analysis {
+                                a.largest_files.retain(|(p, _)| p != &path);
+                            }
+                        }
+                        self.delete_confirm = None;
+                    }
+                    if ui.button("Batal").clicked() {
+                        self.delete_confirm = None;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+        }
+
+        let Some(analysis) = self.analysis.clone() else {
+            return;
+        };
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!(
+                    "{} — {} berkas, total {}",
+                    analysis.root,
+                    analysis.file_count,
+                    fmt_bytes(analysis.total_bytes)
+                ))
+                .strong()
+                .color(theme::TEXT),
+            );
+            ui.add_space(6.0);
+            let max = analysis
+                .top_folders
+                .first()
+                .map(|(_, b, _)| *b)
+                .unwrap_or(1);
+            for (name, bytes, count) in &analysis.top_folders {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(name).color(theme::TEXT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(fmt_bytes(*bytes))
+                                .strong()
+                                .color(theme::ACCENT),
+                        );
+                        ui.label(
+                            RichText::new(format!("{count} berkas"))
+                                .small()
+                                .color(theme::TEXT_DIM),
+                        );
+                    });
+                });
+                let frac = *bytes as f32 / max as f32;
+                let (rect, _) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width() * frac.max(0.02), 5.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter().rect_filled(rect, 2.5, theme::ACCENT);
+                ui.add_space(4.0);
+            }
+        });
+        ui.add_space(10.0);
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Berkas terbesar").strong().color(theme::TEXT));
+            for (path, size) in &analysis.largest_files {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(path.display().to_string())
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Ke Recycle Bin").clicked() {
+                            self.delete_confirm = Some(path.clone());
+                        }
+                        ui.label(RichText::new(fmt_bytes(*size)).small().color(theme::ACCENT));
+                    });
+                });
+            }
+        });
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {

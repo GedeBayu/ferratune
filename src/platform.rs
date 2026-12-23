@@ -209,3 +209,84 @@ pub fn run_elevated(args: &str) -> bool {
 pub fn run_elevated(_args: &str) -> bool {
     false
 }
+
+#[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Recycle Bin size for one drive root like "E:\\" (None = all drives).
+#[cfg(windows)]
+pub fn recycle_bin_size_drive(root: Option<&str>) -> (u64, usize) {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+    unsafe {
+        let mut info = SHQUERYRBINFO {
+            cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+            ..Default::default()
+        };
+        let w = root.map(wide);
+        let ptr = w
+            .as_ref()
+            .map(|v| PCWSTR(v.as_ptr()))
+            .unwrap_or(PCWSTR::null());
+        if SHQueryRecycleBinW(ptr, &mut info).is_ok() {
+            (info.i64Size.max(0) as u64, info.i64NumItems.max(0) as usize)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn recycle_bin_size_drive(_root: Option<&str>) -> (u64, usize) {
+    (0, 0)
+}
+
+#[cfg(windows)]
+pub fn empty_recycle_bin_drive(root: &str) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{
+        SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
+    };
+    let w = wide(root);
+    unsafe {
+        SHEmptyRecycleBinW(
+            None,
+            PCWSTR(w.as_ptr()),
+            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+        )
+        .is_ok()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn empty_recycle_bin_drive(_root: &str) -> bool {
+    false
+}
+
+/// Move a file to the Recycle Bin (reversible), never permanent delete.
+#[cfg(windows)]
+pub fn move_to_recycle_bin(path: &std::path::Path) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE,
+        SHFILEOPSTRUCTW,
+    };
+    // pFrom must be double-null terminated.
+    let mut from: Vec<u16> = path.to_string_lossy().encode_utf16().collect();
+    from.push(0);
+    from.push(0);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
+        ..Default::default()
+    };
+    unsafe { SHFileOperationW(&mut op) == 0 && !op.fAnyOperationsAborted.as_bool() }
+}
+
+#[cfg(not(windows))]
+pub fn move_to_recycle_bin(_path: &std::path::Path) -> bool {
+    false
+}

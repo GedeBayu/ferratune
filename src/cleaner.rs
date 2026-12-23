@@ -42,7 +42,11 @@ fn env_path(var: &str, rest: &str) -> Option<PathBuf> {
 
 fn browser_cache_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    for browser in ["Google\\Chrome", "Microsoft\\Edge"] {
+    for browser in [
+        "Google\\Chrome",
+        "Microsoft\\Edge",
+        "BraveSoftware\\Brave-Browser",
+    ] {
         if let Some(user_data) = env_path("LOCALAPPDATA", &format!("{browser}\\User Data")) {
             if let Ok(entries) = std::fs::read_dir(&user_data) {
                 for entry in entries.flatten() {
@@ -59,9 +63,13 @@ fn browser_cache_roots() -> Vec<PathBuf> {
 }
 
 pub fn categories() -> Vec<Category> {
+    categories_with_options(false)
+}
+
+pub fn categories_with_options(include_recent_temp: bool) -> Vec<Category> {
     let h24 = Duration::from_secs(24 * 3600);
     let zero = Duration::ZERO;
-    vec![
+    let mut cats = vec![
         Category {
             id: "user_temp",
             name: "Berkas sementara pengguna",
@@ -140,12 +148,35 @@ pub fn categories() -> Vec<Category> {
         },
         Category {
             id: "browser_cache",
-            name: "Cache browser (Chrome/Edge)",
+            name: "Cache browser (Chrome/Edge/Brave)",
             description: "Hanya cache; cookie, riwayat, dan kata sandi tidak disentuh. Tutup browser dulu.",
             admin: false,
             default_checked: false,
             kind: CategoryKind::Files,
             roots: browser_cache_roots(),
+            files: vec![],
+            pattern: None,
+            min_age: zero,
+        },
+        Category {
+            id: "app_cache",
+            name: "Cache aplikasi (Discord & VS Code)",
+            description: "Hanya cache gambar/media; login dan pengaturan tidak disentuh. Tutup aplikasinya dulu.",
+            admin: false,
+            default_checked: false,
+            kind: CategoryKind::Files,
+            roots: [
+                env_path("APPDATA", "discord\\Cache"),
+                env_path("APPDATA", "discord\\Code Cache"),
+                env_path("APPDATA", "discord\\GPUCache"),
+                env_path("APPDATA", "Code\\Cache"),
+                env_path("APPDATA", "Code\\CachedData"),
+                env_path("APPDATA", "Code\\Code Cache"),
+                env_path("APPDATA", "Code\\GPUCache"),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             files: vec![],
             pattern: None,
             min_age: zero,
@@ -202,7 +233,15 @@ pub fn categories() -> Vec<Category> {
             pattern: None,
             min_age: zero,
         },
-    ]
+    ];
+    if include_recent_temp {
+        for cat in &mut cats {
+            if cat.id == "user_temp" || cat.id == "windows_temp" {
+                cat.min_age = Duration::ZERO;
+            }
+        }
+    }
+    cats
 }
 
 #[derive(Debug, Clone, Default)]
@@ -300,11 +339,15 @@ pub fn scan_category(cat: &Category, cancel: &AtomicBool) -> ScanResult {
     }
 }
 
-pub fn spawn_scan(cancel: std::sync::Arc<AtomicBool>, tx: Sender<ScanEvent>) {
+pub fn spawn_scan(
+    cancel: std::sync::Arc<AtomicBool>,
+    tx: Sender<ScanEvent>,
+    include_recent_temp: bool,
+) {
     std::thread::Builder::new()
         .name("ferratune-scan".into())
         .spawn(move || {
-            for cat in categories() {
+            for cat in categories_with_options(include_recent_temp) {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
@@ -387,7 +430,7 @@ pub fn clean_categories(
     cancel: &AtomicBool,
 ) -> CleanReport {
     let mut report = CleanReport::default();
-    for cat in categories() {
+    for cat in categories_with_options(true) {
         if !selected.iter().any(|id| id == cat.id) {
             continue;
         }
@@ -490,5 +533,148 @@ mod tests {
         assert_eq!(report.freed_bytes, 8);
         assert!(dir.exists(), "root itself must survive");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Folders never entered when scanning a whole drive.
+const SKIP_DIRS: [&str; 6] = [
+    "$recycle.bin",
+    "system volume information",
+    "windows",
+    "program files",
+    "program files (x86)",
+    "programdata",
+];
+
+fn walk_drive(root: &Path, cancel: &AtomicBool, on_file: &mut dyn FnMut(&Path, u64)) {
+    fn inner(dir: &Path, cancel: &AtomicBool, on_file: &mut dyn FnMut(&Path, u64)) {
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if cancel.load(Ordering::Relaxed) {
+                return;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let path = entry.path();
+            if file_type.is_dir() {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if SKIP_DIRS.contains(&name.as_str()) {
+                    continue;
+                }
+                inner(&path, cancel, on_file);
+            } else if file_type.is_file() {
+                if let Ok(meta) = entry.metadata() {
+                    on_file(&path, meta.len());
+                }
+            }
+        }
+    }
+    inner(root, cancel, on_file);
+}
+
+/// Junk on a non-system drive: Thumbs.db and *.tmp older than 7 days.
+pub fn scan_drive_junk(root: &Path, cancel: &AtomicBool) -> Vec<(PathBuf, u64)> {
+    let mut out = Vec::new();
+    walk_drive(root, cancel, &mut |path, size| {
+        if out.len() >= 5000 {
+            return;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        let is_thumbs = name == "thumbs.db";
+        let is_old_tmp = name.ends_with(".tmp")
+            && std::fs::metadata(path)
+                .and_then(|m| m.modified())
+                .map(|t| {
+                    t.elapsed()
+                        .map(|a| a > Duration::from_secs(7 * 24 * 3600))
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false);
+        if is_thumbs || is_old_tmp {
+            out.push((path.to_path_buf(), size));
+        }
+    });
+    out
+}
+
+pub fn delete_drive_junk(root: &Path, files: &[(PathBuf, u64)]) -> CleanReport {
+    let mut report = CleanReport::default();
+    for (path, size) in files {
+        if !path_inside_root(root, path) {
+            report.skipped_files += 1;
+            continue;
+        }
+        match std::fs::remove_file(path) {
+            Ok(()) => {
+                report.freed_bytes += size;
+                report.deleted_files += 1;
+            }
+            Err(_) => report.skipped_files += 1,
+        }
+    }
+    report
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DiskAnalysis {
+    pub root: String,
+    pub total_bytes: u64,
+    pub file_count: usize,
+    /// (top-level folder or "(berkas di akar)", bytes, files), largest first.
+    pub top_folders: Vec<(String, u64, usize)>,
+    /// Largest files, largest first (max 50).
+    pub largest_files: Vec<(PathBuf, u64)>,
+}
+
+pub fn analyze_drive(root: &Path, cancel: &AtomicBool) -> DiskAnalysis {
+    let mut folders: std::collections::HashMap<String, (u64, usize)> = Default::default();
+    let mut largest: Vec<(PathBuf, u64)> = Vec::new();
+    let mut total = 0u64;
+    let mut count = 0usize;
+    walk_drive(root, cancel, &mut |path, size| {
+        total += size;
+        count += 1;
+        let top = path
+            .strip_prefix(root)
+            .ok()
+            .and_then(|rel| rel.components().next())
+            .map(|c| c.as_os_str().to_string_lossy().to_string())
+            .unwrap_or_else(|| "(lainnya)".into());
+        let key = if path.parent() == Some(root) {
+            "(berkas di akar drive)".to_string()
+        } else {
+            top
+        };
+        let e = folders.entry(key).or_default();
+        e.0 += size;
+        e.1 += 1;
+        if largest.len() < 50 || size > largest.last().map(|(_, s)| *s).unwrap_or(0) {
+            largest.push((path.to_path_buf(), size));
+            largest.sort_by_key(|(_, s)| std::cmp::Reverse(*s));
+            largest.truncate(50);
+        }
+    });
+    let mut top_folders: Vec<(String, u64, usize)> =
+        folders.into_iter().map(|(k, (b, n))| (k, b, n)).collect();
+    top_folders.sort_by_key(|(_, b, _)| std::cmp::Reverse(*b));
+    top_folders.truncate(20);
+    DiskAnalysis {
+        root: root.display().to_string(),
+        total_bytes: total,
+        file_count: count,
+        top_folders,
+        largest_files: largest,
     }
 }

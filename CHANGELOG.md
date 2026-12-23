@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 6: header Cleaner dibekukan (judul, sub-tab, tombol
+  pindai/analisis dan pemilih drive tetap terlihat; hanya hasil yang
+  bergeser) dan menu samping diperbaiki (item aktif dengan aksen,
+  kartu status di bawah).
 - Milestone 5: perbaikan tampilan Analisis Ruang Disk (path panjang
   terpotong rapi, ukuran dan tombol sejajar, berkas sistem tidak bisa
   dihapus dari daftar) dan spinner kategori setelah pembersihan.

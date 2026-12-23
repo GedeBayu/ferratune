@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 4: perluasan cleaner (cache Brave, Discord & VS Code,
+  pilihan berkas sementara baru, cleaner disk lain per drive) dan
+  Analisis Ruang Disk (folder/berkas terbesar, hapus ke Recycle Bin).
 - Milestone 3: pemeriksa pembaruan di Pengaturan (otomatis saat dibuka
   atau manual, catatan rilis, unduh + verifikasi SHA-256 + pasang +
   buka ulang), log aplikasi yang bisa dilihat/disalin/dibersihkan,

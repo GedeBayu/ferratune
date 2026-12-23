@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 9: identitas notifikasi FerraTune (bukan Windows
+  PowerShell), perbaikan label menu tray dan tombol Tampilkan dari tray.
 - Milestone 8: Valorant Boost otomatis (power plan performa, timer
   1 ms, tutup aplikasi latar terdeteksi otomatis, cache web/shader,
   standby RAM otomatis di atas 75%), notifikasi Windows untuk setiap

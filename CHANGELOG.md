@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 13: tombol X ditangani di level native Windows
+  (WM_CLOSE menjadi minimize ke tray), tidak lagi bergantung loop UI.
 - Milestone 12: tombol tutup selalu meminimalkan ke tray, termasuk
   klik X kedua dan seterusnya; tombol Salin log diperbaiki.
 - Milestone 11: tombol tutup meminimalkan ke tray (bukan

@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 20: format settings.json disesuaikan persis skema
+  RawAccel 1.6.1 (nama properti stretches, Gain / Velocity,
+  Cap / Jump, mode motivity).
 - Milestone 19: settings.json RawAccel digabung ke profil yang
   sudah ada supaya properti wajib versi RawAccel terbaru tidak hilang.
 - Milestone 18: writer.exe RawAccel kini dipanggil dengan argumen

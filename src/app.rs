@@ -7,18 +7,20 @@ use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
 use crate::uninstaller::{self, InstalledApp, Remnant};
 use crate::updater::{self, Release};
+use crate::voicemixer::VoiceMixer;
 use eframe::egui::{self, Color32, RichText, Stroke, TextureHandle, Vec2};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-const TABS: [&str; 6] = [
+const TABS: [&str; 7] = [
     "Dashboard",
     "Cleaner",
     "Startup",
     "Valorant Boost",
     "RenAccel",
+    "VoiceMixer",
     "Pengaturan",
 ];
 
@@ -92,6 +94,8 @@ pub struct FerraTuneApp {
     accel_preview: Option<String>,
     accel_mouse_last: Option<(egui::Pos2, f64)>,
     accel_mouse_speed: f64,
+    mixer: VoiceMixer,
+    mixer_log_open: bool,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -198,6 +202,8 @@ impl FerraTuneApp {
             accel_preview: None,
             accel_mouse_last: None,
             accel_mouse_speed: 0.0,
+            mixer: VoiceMixer::new(),
+            mixer_log_open: false,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -514,11 +520,13 @@ impl eframe::App for FerraTuneApp {
                     self.boost_tab(ui);
                 } else if self.config.tab == 4 {
                     self.renaccel_tab(ui);
+                } else if self.config.tab == 5 {
+                    self.voicemixer_tab(ui);
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
-                        5 => self.settings(ui),
-                        tab => placeholder(ui, TABS[tab.min(5)]),
+                        6 => self.settings(ui),
+                        tab => placeholder(ui, TABS[tab.min(6)]),
                     });
                 }
             });
@@ -2528,6 +2536,133 @@ impl FerraTuneApp {
                 renaccel::save_store(&self.accel);
             }
         });
+    }
+
+    fn voicemixer_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("VoiceMixer").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        let snap = self.mixer.refresh();
+        ui.label(
+            RichText::new(if snap.connected {
+                "VoiceMeeter: Terhubung — Remote API aktif dan tersinkron."
+            } else if snap.dll_found {
+                "VoiceMeeter: Standby — terinstal tetapi belum berjalan."
+            } else {
+                "VoiceMeeter: DLL tidak ditemukan di folder instalasi VoiceMeeter."
+            })
+            .color(if snap.connected {
+                theme::ACCENT
+            } else {
+                theme::TEXT_DIM
+            }),
+        );
+        ui.horizontal(|ui| {
+            if ui.button("Jalankan VoiceMeeter Banana").clicked() {
+                self.mixer.launch_banana();
+            }
+            if ui.button("Tampilkan Jendela VoiceMeeter").clicked() {
+                self.mixer.show_window();
+            }
+            if ui.button("Sambungkan Ulang").clicked() {
+                self.mixer.reconnect();
+            }
+        });
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("VoiceMeeter — Panel Discord")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                if snap.strips.is_empty() {
+                    ui.label(
+                        RichText::new("Panel tidak tersedia sampai VoiceMeeter terdeteksi.")
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+                for strip in &snap.strips {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&strip.label).strong().color(theme::TEXT));
+                        let mut gain = strip.gain;
+                        if ui
+                            .add(
+                                egui::Slider::new(&mut gain, -60.0..=12.0)
+                                    .step_by(0.5)
+                                    .suffix(" dB"),
+                            )
+                            .changed()
+                        {
+                            self.mixer.set_gain(strip.is_bus, strip.idx, gain);
+                        }
+                        let mut mute = strip.mute;
+                        if ui.checkbox(&mut mute, "Mute").changed() {
+                            self.mixer.set_flag(strip.is_bus, strip.idx, "Mute", mute);
+                        }
+                        if !strip.is_bus {
+                            let mut a1 = strip.a1;
+                            if ui.checkbox(&mut a1, "A1").changed() {
+                                self.mixer.set_flag(false, strip.idx, "A1", a1);
+                            }
+                            let mut b1 = strip.b1;
+                            if ui.checkbox(&mut b1, "B1").changed() {
+                                self.mixer.set_flag(false, strip.idx, "B1", b1);
+                            }
+                        }
+                    });
+                }
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Audio Windows").strong().color(theme::TEXT));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Volume output").color(theme::TEXT));
+                    let mut vol = snap.output_volume as i32;
+                    if ui
+                        .add(egui::Slider::new(&mut vol, 0..=100).suffix("%"))
+                        .changed()
+                    {
+                        self.mixer.set_output_volume(vol as u32);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Volume input").color(theme::TEXT));
+                    let mut vol = snap.input_volume as i32;
+                    if ui
+                        .add(egui::Slider::new(&mut vol, 0..=100).suffix("%"))
+                        .changed()
+                    {
+                        self.mixer.set_input_volume(vol as u32);
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if ui
+                    .button(if self.mixer_log_open {
+                        "Sembunyikan log diagnostik"
+                    } else {
+                        "Lihat log diagnostik"
+                    })
+                    .clicked()
+                {
+                    self.mixer_log_open = !self.mixer_log_open;
+                }
+                if self.mixer_log_open {
+                    for line in &snap.log {
+                        ui.label(RichText::new(line).small().color(theme::TEXT_DIM));
+                    }
+                }
+            });
+        });
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(500));
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {

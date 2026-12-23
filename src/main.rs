@@ -13,6 +13,7 @@ mod theme;
 mod tray;
 mod uninstaller;
 mod updater;
+mod voicemixer;
 
 use eframe::egui;
 

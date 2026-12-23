@@ -12,7 +12,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 - [x] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
       laporan hasil, log
 - [x] Startup Manager reversibel dengan label rekomendasi
-- [ ] Valorant Boost dasar: tutup aplikasi pilihan pengguna, power plan
+- [x] Valorant Boost dasar: tutup aplikasi pilihan pengguna, power plan
       performa dengan restore, cache opsional, disclaimer bukan cheat
 - [ ] Konfigurasi `config.toml`, log lokal, tanpa telemetri
 - [ ] Icon aplikasi dan installer Inno Setup
@@ -31,7 +31,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 
 - [ ] Jadwal pembersihan otomatis (opsional, default mati)
 - [ ] Pencari file besar dan duplikat dengan pratinjau
-- [ ] Profil persiapan untuk game lain selain Valorant
+- [x] Profil persiapan untuk game lain selain Valorant
 - [ ] Ekspor log dengan penyamaran nama pengguna
 
 ## Tidak direncanakan

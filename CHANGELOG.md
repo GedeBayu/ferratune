@@ -8,6 +8,11 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 8: Valorant Boost otomatis (power plan performa, timer
+  1 ms, tutup aplikasi latar terdeteksi otomatis, cache web/shader,
+  standby RAM otomatis di atas 75%), notifikasi Windows untuk setiap
+  aksi, status dan aksi manual di tray, kartu rekomendasi. Prioritas
+  proses game tidak diubah.
 - Milestone 7: Startup Manager dengan deteksi dan kategori otomatis
   (sebaiknya tetap aktif / boleh dimatikan / pilihanmu), pilihan per
   entri, tombol matikan semua yang boleh dimatikan, toggle reversibel

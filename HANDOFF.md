@@ -54,8 +54,10 @@ lain. Baca ini dulu sebelum mengubah apa pun.
   pemilik memprioritaskan updater agar update langsung dari software.
 - Milestone 4: perluasan cleaner + analisis ruang disk selesai.
 - Milestone 7: Startup Manager selesai.
-- Berikutnya: diskusikan Valorant Boost (termasuk keputusan batas
-  prioritas proses yang masih terbuka)
+- Milestone 8: Valorant Boost selesai; pengguna menyetujui saran
+  tidak mengubah prioritas proses.
+- Berikutnya: installer Inno Setup + ikon, lalu rilis v0.1.0 penuh;
+  service optimizer v0.2; optimasi CI di akhir.
   sebelum membangun, sesuai aturan proyek. Optimasi CI ditunda sampai
   semua fitur selesai, atas keputusan pemilik.
 - Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses

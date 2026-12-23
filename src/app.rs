@@ -1,3 +1,4 @@
+use crate::boost;
 use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
 use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
@@ -67,6 +68,10 @@ pub struct FerraTuneApp {
     startup_selected: HashSet<String>,
     startup_status: Option<String>,
     startup_rx: Option<Receiver<Vec<StartupEntry>>>,
+    boost_active: bool,
+    boost_prev_plan: Option<String>,
+    boost_last_standby: Option<std::time::Instant>,
+    boost_tray_tick: u64,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -141,6 +146,10 @@ impl FerraTuneApp {
             startup_selected: HashSet::new(),
             startup_status: None,
             startup_rx: None,
+            boost_active: false,
+            boost_prev_plan: None,
+            boost_last_standby: None,
+            boost_tray_tick: 0,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -377,6 +386,7 @@ impl eframe::App for FerraTuneApp {
         {
             self.start_update_check();
         }
+        self.boost_tick();
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
 
         // Close button -> minimize to tray (when enabled).
@@ -394,7 +404,14 @@ impl eframe::App for FerraTuneApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
+                Some(crate::tray::TrayAction::CleanStandby) => {
+                    self.manual_standby();
+                }
+                Some(crate::tray::TrayAction::CleanCache) => {
+                    self.manual_cache();
+                }
                 Some(crate::tray::TrayAction::Quit) => {
+                    self.deactivate_boost(false);
                     self.quitting = true;
                     self.config.save();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -425,6 +442,8 @@ impl eframe::App for FerraTuneApp {
                     self.cleaner_tab(ui);
                 } else if self.config.tab == 2 {
                     self.startup_tab(ui);
+                } else if self.config.tab == 3 {
+                    self.boost_tab(ui);
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
@@ -566,11 +585,24 @@ impl FerraTuneApp {
             );
             ui.add_space(6.0);
             ui.label(RichText::new("Auto Boost").small().color(theme::TEXT_DIM));
-            ui.label(RichText::new("Belum aktif").color(theme::TEXT));
             ui.label(
-                RichText::new("Fitur ini datang di milestone berikutnya.")
-                    .small()
-                    .color(theme::TEXT_DIM),
+                RichText::new(if self.boost_active {
+                    "Boost aktif"
+                } else if self.config.auto_boost {
+                    "Siaga"
+                } else {
+                    "Nonaktif"
+                })
+                .color(theme::TEXT),
+            );
+            ui.label(
+                RichText::new(if self.boost_active {
+                    "Valorant berjalan, pengaturan performa diterapkan."
+                } else {
+                    "Menunggu Valorant dibuka."
+                })
+                .small()
+                .color(theme::TEXT_DIM),
             );
         });
     }
@@ -1555,6 +1587,282 @@ impl FerraTuneApp {
                 }
                 ui.add_space(8.0);
             }
+        });
+    }
+
+    fn boost_tick(&mut self) {
+        let Some(snap) = self.snap.clone() else {
+            return;
+        };
+        // Tray status about every 2 seconds.
+        self.boost_tray_tick += 1;
+        #[cfg(windows)]
+        if self.boost_tray_tick.is_multiple_of(4) {
+            if let Some(tray) = &self.tray {
+                let pct = (snap.mem_used * 100)
+                    .checked_div(snap.mem_total)
+                    .unwrap_or(0);
+                tray.set_status(&format!(
+                    "FerraTune: {} | RAM {}% ({} / {})",
+                    if self.boost_active {
+                        "Boost aktif"
+                    } else {
+                        "Standby"
+                    },
+                    pct,
+                    fmt_bytes(snap.mem_used),
+                    fmt_bytes(snap.mem_total)
+                ));
+            }
+        }
+        if !self.config.auto_boost {
+            return;
+        }
+        let game = snap
+            .all_processes
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(boost::GAME_PROCESS));
+        if game && !self.boost_active {
+            self.activate_boost();
+        } else if !game && self.boost_active {
+            self.deactivate_boost(true);
+        } else if game && self.boost_active && self.config.boost_auto_standby {
+            let pct = (snap.mem_used * 100)
+                .checked_div(snap.mem_total)
+                .unwrap_or(0);
+            let cooled = self
+                .boost_last_standby
+                .map(|t| t.elapsed().as_secs() >= 180)
+                .unwrap_or(true);
+            if pct >= 75 && cooled {
+                self.boost_last_standby = Some(std::time::Instant::now());
+                self.manual_standby();
+            }
+        }
+    }
+
+    fn activate_boost(&mut self) {
+        self.boost_active = true;
+        self.boost_prev_plan = boost::current_power_plan();
+        if !boost::set_power_plan(boost::ULTIMATE_PLAN) {
+            boost::set_power_plan(boost::HIGH_PLAN);
+        }
+        boost::set_timer_resolution(true);
+        let notify = self.config.boost_notify;
+        boost::notify(
+            notify,
+            "Valorant terdeteksi",
+            "Boost aktif: power plan performa dan timer 1 ms diterapkan.",
+        );
+        let close = self.config.boost_close_apps.clone();
+        let clean_web = self.config.boost_clean_webcache;
+        let clean_shader = self.config.boost_clean_shader;
+        std::thread::spawn(move || {
+            let closed = boost::close_apps(&close);
+            if !closed.is_empty() {
+                boost::notify(
+                    notify,
+                    "Aplikasi latar ditutup",
+                    &format!("Ditutup: {}", closed.join(", ")),
+                );
+            }
+            if clean_web || clean_shader {
+                let (files, bytes) = boost::clean_caches(clean_shader);
+                boost::notify(
+                    notify,
+                    "Cache Cleaner Selesai",
+                    &format!("{files} file dihapus ({} dibebaskan).", fmt_bytes(bytes)),
+                );
+            }
+        });
+    }
+
+    fn deactivate_boost(&mut self, notify_user: bool) {
+        if !self.boost_active {
+            return;
+        }
+        self.boost_active = false;
+        if let Some(plan) = self.boost_prev_plan.take() {
+            boost::set_power_plan(&plan);
+        }
+        boost::set_timer_resolution(false);
+        if notify_user {
+            boost::notify(
+                self.config.boost_notify,
+                "Boost selesai",
+                "Valorant ditutup, pengaturan dikembalikan.",
+            );
+        }
+    }
+
+    fn manual_standby(&mut self) {
+        let notify = self.config.boost_notify;
+        let (used, total, avail) = self
+            .snap
+            .as_ref()
+            .map(|s| (s.mem_used, s.mem_total, s.mem_available))
+            .unwrap_or((0, 0, 0));
+        std::thread::spawn(move || {
+            if boost::purge_standby() {
+                let pct = (used * 100).checked_div(total).unwrap_or(0);
+                boost::notify(
+                    notify,
+                    "Standby RAM Dibersihkan",
+                    &format!("RAM terpakai {pct}% | Tersedia: {} MB.", avail / 1_048_576),
+                );
+            } else {
+                boost::notify(
+                    notify,
+                    "Standby RAM gagal dibersihkan",
+                    "Jalankan FerraTune sebagai administrator untuk aksi ini.",
+                );
+            }
+        });
+    }
+
+    fn manual_cache(&mut self) {
+        let notify = self.config.boost_notify;
+        std::thread::spawn(move || {
+            let (files, bytes) = boost::clean_caches(true);
+            boost::notify(
+                notify,
+                "Cache Cleaner Selesai",
+                &format!("{files} file dihapus ({} dibebaskan).", fmt_bytes(bytes)),
+            );
+        });
+    }
+
+    fn boost_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Valorant Boost").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        ui.label(
+            RichText::new(
+                "Persiapan otomatis saat Valorant dibuka, dikembalikan saat ditutup. \
+                 FerraTune tidak menyentuh proses game dan bukan cheat.",
+            )
+            .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if self.boost_active {
+                    "Status: Boost aktif"
+                } else {
+                    "Status: Standby"
+                })
+                .strong()
+                .color(theme::ACCENT),
+            );
+            if ui.button("Bersihkan Standby RAM Sekarang").clicked() {
+                self.manual_standby();
+            }
+            if ui.button("Bersihkan Cache Valorant & Shader").clicked() {
+                self.manual_cache();
+            }
+        });
+        ui.add_space(10.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Otomatis").strong().color(theme::TEXT));
+                let mut changed = false;
+                changed |= ui
+                    .checkbox(&mut self.config.auto_boost, "Boost otomatis saat Valorant dibuka")
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut self.config.boost_notify, "Notifikasi untuk setiap aksi")
+                    .changed();
+                changed |= ui
+                    .checkbox(
+                        &mut self.config.boost_auto_standby,
+                        "Bersihkan standby RAM otomatis di atas 75% (jeda 180 detik)",
+                    )
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut self.config.boost_clean_webcache, "Bersihkan cache web Valorant")
+                    .changed();
+                changed |= ui
+                    .checkbox(&mut self.config.boost_clean_shader, "Bersihkan cache shader GPU")
+                    .changed();
+                if changed {
+                    self.config.save();
+                }
+                ui.label(
+                    RichText::new(
+                        "Power plan performa dan timer 1 ms diterapkan selama bermain, \
+                         lalu dikembalikan. Prioritas proses game tidak diubah.",
+                    )
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+            });
+            ui.add_space(10.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Tutup aplikasi latar saat bermain")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(
+                    RichText::new("Terdeteksi otomatis dari program yang sedang berjalan.")
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.add_space(4.0);
+                let running: Vec<(String, u64)> = self
+                    .snap
+                    .as_ref()
+                    .map(|s| {
+                        s.all_processes
+                            .iter()
+                            .map(|p| (p.name.clone(), p.memory))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for (exe, display) in boost::KNOWN_APPS {
+                    let mem = running
+                        .iter()
+                        .find(|(n, _)| n.eq_ignore_ascii_case(exe))
+                        .map(|(_, m)| *m);
+                    let mut checked = self
+                        .config
+                        .boost_close_apps
+                        .iter()
+                        .any(|a| a.eq_ignore_ascii_case(exe));
+                    let label = match mem {
+                        Some(m) => format!("{display} — berjalan, {}", fmt_bytes(m)),
+                        None => format!("{display} — tidak berjalan"),
+                    };
+                    if ui.checkbox(&mut checked, label).changed() {
+                        if checked {
+                            self.config.boost_close_apps.push(exe.to_string());
+                        } else {
+                            self.config
+                                .boost_close_apps
+                                .retain(|a| !a.eq_ignore_ascii_case(exe));
+                        }
+                        self.config.save();
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Rekomendasi").strong().color(theme::TEXT));
+                for line in [
+                    "RAM dual-channel adalah peningkatan terbesar untuk laptop ini; satu slot masih kosong.",
+                    "Pakai kabel LAN atau Wi-Fi 5 GHz/ax untuk ping yang stabil; adaptermu mendukung Wi-Fi 6.",
+                    "Di Pengaturan Windows > Sistem > Tampilan > Grafis, set Valorant ke Performa tinggi.",
+                    "Aktifkan Game Mode Windows, matikan perekaman latar yang tidak dipakai.",
+                    "Batasi FPS sedikit di bawah refresh rate layar agar frame time stabil.",
+                ] {
+                    ui.label(RichText::new(format!("• {line}")).color(theme::TEXT_DIM));
+                }
+            });
         });
     }
 

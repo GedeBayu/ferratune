@@ -7,12 +7,17 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 pub enum TrayAction {
     Show,
     Quit,
+    CleanStandby,
+    CleanCache,
 }
 
 pub struct Tray {
-    _icon: TrayIcon,
+    icon: TrayIcon,
+    status: MenuItem,
     show_id: tray_icon::menu::MenuId,
     quit_id: tray_icon::menu::MenuId,
+    standby_id: tray_icon::menu::MenuId,
+    cache_id: tray_icon::menu::MenuId,
 }
 
 impl Tray {
@@ -24,11 +29,17 @@ impl Tray {
         let (w, h) = (img.width(), img.height());
         let icon = Icon::from_rgba(img.into_raw(), w, h).ok()?;
         let menu = Menu::new();
+        let status = MenuItem::new("Status: Standby", false, None);
         let show = MenuItem::new("Tampilkan FerraTune", true, None);
-        let quit = MenuItem::new("Keluar", true, None);
+        let standby = MenuItem::new("Bersihkan Standby RAM Sekarang", true, None);
+        let cache = MenuItem::new("Bersihkan Cache Valorant & Shader", true, None);
+        let quit = MenuItem::new("Keluar (Restore & Exit)", true, None);
         let show_id = show.id().clone();
         let quit_id = quit.id().clone();
-        menu.append_items(&[&show, &quit]).ok()?;
+        let standby_id = standby.id().clone();
+        let cache_id = cache.id().clone();
+        menu.append_items(&[&status, &show, &standby, &cache, &quit])
+            .ok()?;
         // Wake the UI when a tray event arrives while hidden.
         let ctx2 = ctx.clone();
         MenuEvent::set_event_handler(Some(move |_| ctx2.request_repaint()));
@@ -40,10 +51,18 @@ impl Tray {
             .build()
             .ok()?;
         Some(Self {
-            _icon: tray,
+            icon: tray,
+            status,
             show_id,
             quit_id,
+            standby_id,
+            cache_id,
         })
+    }
+
+    pub fn set_status(&self, text: &str) {
+        self.status.set_text(text);
+        let _ = self.icon.set_tooltip(Some(text));
     }
 
     pub fn poll(&self) -> Option<TrayAction> {
@@ -58,6 +77,12 @@ impl Tray {
             }
             if event.id == self.quit_id {
                 return Some(TrayAction::Quit);
+            }
+            if event.id == self.standby_id {
+                return Some(TrayAction::CleanStandby);
+            }
+            if event.id == self.cache_id {
+                return Some(TrayAction::CleanCache);
             }
         }
         None

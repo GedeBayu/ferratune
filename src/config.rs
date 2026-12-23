@@ -9,6 +9,12 @@ pub struct Config {
     pub processes_expanded: bool,
     pub minimize_to_tray: bool,
     pub auto_update_check: bool,
+    pub auto_boost: bool,
+    pub boost_notify: bool,
+    pub boost_close_apps: Vec<String>,
+    pub boost_auto_standby: bool,
+    pub boost_clean_webcache: bool,
+    pub boost_clean_shader: bool,
 }
 
 impl Default for Config {
@@ -18,6 +24,19 @@ impl Default for Config {
             processes_expanded: false,
             minimize_to_tray: true,
             auto_update_check: true,
+            auto_boost: true,
+            boost_notify: true,
+            boost_close_apps: vec![
+                "chrome.exe".into(),
+                "msedge.exe".into(),
+                "firefox.exe".into(),
+                "Discord.exe".into(),
+                "Spotify.exe".into(),
+                "Code.exe".into(),
+            ],
+            boost_auto_standby: true,
+            boost_clean_webcache: true,
+            boost_clean_shader: false,
         }
     }
 }

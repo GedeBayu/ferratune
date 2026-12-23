@@ -33,6 +33,7 @@ pub struct Snapshot {
     pub mem_available: u64,
     pub disks: Vec<DiskInfo>,
     pub top_processes: Vec<ProcessInfo>,
+    pub all_processes: Vec<ProcessInfo>,
     pub uptime_secs: u64,
     pub gpu: Option<GpuInfo>,
     pub ram_modules: Vec<RamModule>,
@@ -79,9 +80,9 @@ pub fn spawn_collector() -> Receiver<Snapshot> {
                     entry.memory += proc_.memory();
                     entry.cpu += proc_.cpu_usage();
                 }
-                let mut top: Vec<ProcessInfo> = by_name.into_values().collect();
-                top.sort_by_key(|p| std::cmp::Reverse(p.memory));
-                top.truncate(10);
+                let mut all: Vec<ProcessInfo> = by_name.into_values().collect();
+                all.sort_by_key(|p| std::cmp::Reverse(p.memory));
+                let top: Vec<ProcessInfo> = all.iter().take(10).cloned().collect();
 
                 let mut disk_infos: Vec<DiskInfo> = disks
                     .iter()
@@ -109,6 +110,7 @@ pub fn spawn_collector() -> Receiver<Snapshot> {
                     mem_available: sys.available_memory(),
                     disks: disk_infos,
                     top_processes: top,
+                    all_processes: all,
                     uptime_secs: System::uptime(),
                     gpu: gpu.clone(),
                     ram_modules: ram_modules.clone(),

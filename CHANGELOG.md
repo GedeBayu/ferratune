@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 27: opsi terapkan profil RenAccel aktif saat
+  FerraTune dibuka (default aktif).
 - Milestone 26: alias gamma/synchronousSpeed RawAccel ditambah.
 - Milestone 25: nilai gamma dan synchronous speed RawAccel
   dipastikan positif (default 1.0 dan 5.0).

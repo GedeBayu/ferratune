@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 14: jendela tersembunyi penuh dari taskbar saat ke tray;
+  deteksi Valorant Boost berjalan di thread latar sehingga tetap
+  bekerja saat jendela tersembunyi.
 - Milestone 13: tombol X ditangani di level native Windows
   (WM_CLOSE menjadi minimize ke tray), tidak lagi bergantung loop UI.
 - Milestone 12: tombol tutup selalu meminimalkan ke tray, termasuk

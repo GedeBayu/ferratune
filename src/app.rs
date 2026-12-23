@@ -70,8 +70,6 @@ pub struct FerraTuneApp {
     startup_status: Option<String>,
     startup_rx: Option<Receiver<Vec<StartupEntry>>>,
     boost_active: bool,
-    boost_prev_plan: Option<String>,
-    boost_last_standby: Option<std::time::Instant>,
     boost_tray_tick: u64,
     log_expanded: bool,
     log_text: String,
@@ -91,6 +89,7 @@ impl FerraTuneApp {
         theme::apply(&cc.egui_ctx);
         updater::cleanup_old_exe();
         log_line("FerraTune started");
+        boost::spawn_watcher();
         Self {
             config: Config::load(),
             rx: spawn_collector(),
@@ -149,8 +148,6 @@ impl FerraTuneApp {
             startup_status: None,
             startup_rx: None,
             boost_active: false,
-            boost_prev_plan: None,
-            boost_last_standby: None,
             boost_tray_tick: 0,
             log_expanded: false,
             log_text: String::new(),
@@ -419,7 +416,7 @@ impl eframe::App for FerraTuneApp {
                     crate::platform::show_main_window();
                 }
                 Some(crate::tray::TrayAction::Quit) => {
-                    self.deactivate_boost(false);
+                    boost::request_quit();
                     crate::platform::ALLOW_CLOSE.store(true, std::sync::atomic::Ordering::Relaxed);
                     self.quitting = true;
                     self.config.save();
@@ -1624,84 +1621,7 @@ impl FerraTuneApp {
                 ));
             }
         }
-        if !self.config.auto_boost {
-            return;
-        }
-        let game = snap
-            .all_processes
-            .iter()
-            .any(|p| p.name.eq_ignore_ascii_case(boost::GAME_PROCESS));
-        if game && !self.boost_active {
-            self.activate_boost();
-        } else if !game && self.boost_active {
-            self.deactivate_boost(true);
-        } else if game && self.boost_active && self.config.boost_auto_standby {
-            let pct = (snap.mem_used * 100)
-                .checked_div(snap.mem_total)
-                .unwrap_or(0);
-            let cooled = self
-                .boost_last_standby
-                .map(|t| t.elapsed().as_secs() >= 180)
-                .unwrap_or(true);
-            if pct >= 75 && cooled {
-                self.boost_last_standby = Some(std::time::Instant::now());
-                self.manual_standby();
-            }
-        }
-    }
-
-    fn activate_boost(&mut self) {
-        self.boost_active = true;
-        self.boost_prev_plan = boost::current_power_plan();
-        if !boost::set_power_plan(boost::ULTIMATE_PLAN) {
-            boost::set_power_plan(boost::HIGH_PLAN);
-        }
-        boost::set_timer_resolution(true);
-        let notify = self.config.boost_notify;
-        boost::notify(
-            notify,
-            "Valorant terdeteksi",
-            "Boost aktif: power plan performa dan timer 1 ms diterapkan.",
-        );
-        let close = self.config.boost_close_apps.clone();
-        let clean_web = self.config.boost_clean_webcache;
-        let clean_shader = self.config.boost_clean_shader;
-        std::thread::spawn(move || {
-            let closed = boost::close_apps(&close);
-            if !closed.is_empty() {
-                boost::notify(
-                    notify,
-                    "Aplikasi latar ditutup",
-                    &format!("Ditutup: {}", closed.join(", ")),
-                );
-            }
-            if clean_web || clean_shader {
-                let (files, bytes) = boost::clean_caches(clean_shader);
-                boost::notify(
-                    notify,
-                    "Cache Cleaner Selesai",
-                    &format!("{files} file dihapus ({} dibebaskan).", fmt_bytes(bytes)),
-                );
-            }
-        });
-    }
-
-    fn deactivate_boost(&mut self, notify_user: bool) {
-        if !self.boost_active {
-            return;
-        }
-        self.boost_active = false;
-        if let Some(plan) = self.boost_prev_plan.take() {
-            boost::set_power_plan(&plan);
-        }
-        boost::set_timer_resolution(false);
-        if notify_user {
-            boost::notify(
-                self.config.boost_notify,
-                "Boost selesai",
-                "Valorant ditutup, pengaturan dikembalikan.",
-            );
-        }
+        self.boost_active = boost::BOOST_ACTIVE.load(std::sync::atomic::Ordering::Relaxed);
     }
 
     fn manual_standby(&mut self) {

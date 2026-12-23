@@ -43,6 +43,7 @@ impl Tray {
         let show_id_handler = show_id.clone();
         let standby_id_handler = standby_id.clone();
         let cache_id_handler = cache_id.clone();
+        let quit_id_handler = quit_id.clone();
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             // Act directly here: while minimized/hidden the UI loop may
             // not run, so tray actions must not depend on it.
@@ -65,6 +66,9 @@ impl Tray {
                         );
                     }
                 });
+            } else if event.id == quit_id_handler {
+                crate::platform::ALLOW_CLOSE.store(true, std::sync::atomic::Ordering::Relaxed);
+                crate::boost::request_quit();
             } else if event.id == cache_id_handler {
                 std::thread::spawn(|| {
                     let notify = crate::config::Config::load().boost_notify;

@@ -370,13 +370,13 @@ unsafe extern "system" fn close_to_tray_wndproc(
 ) -> windows::Win32::Foundation::LRESULT {
     use std::sync::atomic::Ordering;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, ShowWindow, SW_MINIMIZE, WM_CLOSE, WNDPROC,
+        CallWindowProcW, ShowWindow, SW_HIDE, WM_CLOSE, WNDPROC,
     };
     if msg == WM_CLOSE
         && CLOSE_TO_TRAY.load(Ordering::Relaxed)
         && !ALLOW_CLOSE.load(Ordering::Relaxed)
     {
-        let _ = ShowWindow(hwnd, SW_MINIMIZE);
+        let _ = ShowWindow(hwnd, SW_HIDE);
         return windows::Win32::Foundation::LRESULT(0);
     }
     let original = ORIGINAL_WNDPROC.load(Ordering::Relaxed);

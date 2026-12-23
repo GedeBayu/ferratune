@@ -218,3 +218,113 @@ fn delete_contents(dir: &std::path::Path) -> (usize, u64) {
     }
     (files, bytes)
 }
+
+pub static BOOST_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static QUIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[allow(dead_code)]
+pub fn request_quit() {
+    QUIT_REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Background watcher: runs independently of the UI loop so Boost works
+/// while the window is hidden in the tray.
+pub fn spawn_watcher() {
+    std::thread::Builder::new()
+        .name("ferratune-boost-watcher".into())
+        .spawn(|| {
+            let mut active = false;
+            let mut prev_plan: Option<String> = None;
+            let mut last_standby: Option<std::time::Instant> = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let config = crate::config::Config::load();
+                if QUIT_REQUESTED.load(std::sync::atomic::Ordering::Relaxed) {
+                    if active {
+                        if let Some(plan) = prev_plan.take() {
+                            set_power_plan(&plan);
+                        }
+                        set_timer_resolution(false);
+                    }
+                    std::process::exit(0);
+                }
+                if !config.auto_boost {
+                    continue;
+                }
+                let mut sys = sysinfo::System::new();
+                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+                sys.refresh_memory();
+                let game = sys.processes().values().any(|p| {
+                    p.name()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(GAME_PROCESS)
+                });
+                if game && !active {
+                    active = true;
+                    BOOST_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+                    prev_plan = current_power_plan();
+                    if !set_power_plan(ULTIMATE_PLAN) {
+                        set_power_plan(HIGH_PLAN);
+                    }
+                    set_timer_resolution(true);
+                    let notify_on = config.boost_notify;
+                    notify(
+                        notify_on,
+                        "Valorant terdeteksi",
+                        "Boost aktif: power plan performa dan timer 1 ms diterapkan.",
+                    );
+                    let closed = close_apps(&config.boost_close_apps);
+                    if !closed.is_empty() {
+                        notify(
+                            notify_on,
+                            "Aplikasi latar ditutup",
+                            &format!("Ditutup: {}", closed.join(", ")),
+                        );
+                    }
+                    if config.boost_clean_webcache || config.boost_clean_shader {
+                        let (files, bytes) = clean_caches(config.boost_clean_shader);
+                        notify(
+                            notify_on,
+                            "Cache Cleaner Selesai",
+                            &format!(
+                                "{files} file dihapus ({} dibebaskan).",
+                                crate::system_info::fmt_bytes(bytes)
+                            ),
+                        );
+                    }
+                } else if !game && active {
+                    active = false;
+                    BOOST_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(plan) = prev_plan.take() {
+                        set_power_plan(&plan);
+                    }
+                    set_timer_resolution(false);
+                    notify(
+                        config.boost_notify,
+                        "Boost selesai",
+                        "Valorant ditutup, pengaturan dikembalikan.",
+                    );
+                } else if game && active && config.boost_auto_standby {
+                    let total = sys.total_memory();
+                    let pct = (sys.used_memory() * 100).checked_div(total).unwrap_or(0);
+                    let cooled = last_standby
+                        .map(|t| t.elapsed().as_secs() >= 180)
+                        .unwrap_or(true);
+                    if pct >= 75 && cooled {
+                        last_standby = Some(std::time::Instant::now());
+                        if purge_standby() {
+                            notify(
+                                config.boost_notify,
+                                "Standby RAM Dibersihkan",
+                                &format!(
+                                    "RAM terpakai {pct}% | Tersedia: {} MB.",
+                                    sys.available_memory() / 1_048_576
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        })
+        .expect("spawn boost watcher");
+}

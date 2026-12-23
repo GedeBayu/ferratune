@@ -836,7 +836,11 @@ impl FerraTuneApp {
             return;
         }
 
-        for cat in cleaner::categories() {
+        for cat in if self.scanned || self.scanning {
+            cleaner::categories()
+        } else {
+            Vec::new()
+        } {
             let scan = self.cleaner_scans.get(cat.id);
             theme::glass_card().show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1197,18 +1201,54 @@ impl FerraTuneApp {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("Berkas terbesar").strong().color(theme::TEXT));
             for (path, size) in &analysis.largest_files {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                let protected = matches!(
+                    name.as_str(),
+                    "pagefile.sys" | "hiberfil.sys" | "swapfile.sys"
+                ) || path.to_string_lossy().contains("\\Recovery\\");
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(path.display().to_string())
-                            .small()
-                            .color(theme::TEXT_DIM),
+                    let total = ui.available_width();
+                    let path_w = (total - 210.0).max(120.0);
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(path_w, 18.0),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(path.display().to_string())
+                                        .small()
+                                        .color(theme::TEXT_DIM),
+                                )
+                                .truncate(),
+                            )
+                            .on_hover_text(path.display().to_string());
+                        },
                     );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Ke Recycle Bin").clicked() {
-                            self.delete_confirm = Some(path.clone());
-                        }
-                        ui.label(RichText::new(fmt_bytes(*size)).small().color(theme::ACCENT));
-                    });
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(80.0, 18.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            ui.label(RichText::new(fmt_bytes(*size)).small().color(theme::ACCENT));
+                        },
+                    );
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(120.0, 18.0),
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            if protected {
+                                ui.label(
+                                    RichText::new("berkas sistem")
+                                        .small()
+                                        .color(theme::TEXT_DIM),
+                                );
+                            } else if ui.small_button("Ke Recycle Bin").clicked() {
+                                self.delete_confirm = Some(path.clone());
+                            }
+                        },
+                    );
                 });
             }
         });

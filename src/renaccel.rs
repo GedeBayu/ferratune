@@ -233,6 +233,12 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
             "Domain": { "x": p.domain_x, "y": p.domain_y },
             "Range": { "x": p.range_x, "y": p.range_y }
         },
+        "Stretches domain for horizontal vs vertical inputs": {
+            "x": p.domain_x, "y": p.domain_y
+        },
+        "Stretches range for horizontal vs vertical inputs": {
+            "x": p.range_x, "y": p.range_y
+        },
         "Sensitivity multiplier": p.sens_mult,
         "Y/X output DPI ratio": p.yx_ratio,
         "L/R output DPI ratio": 1.0,
@@ -265,7 +271,26 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
                             );
                         }
                     }
-                    obj.insert("profiles".into(), json!([profile_obj]));
+                    // Merge into the existing profile so newer RawAccel
+                    // required properties are preserved.
+                    let merged = match obj
+                        .get("profiles")
+                        .and_then(|v| v.as_array())
+                        .and_then(|a| a.first())
+                        .and_then(|v| v.as_object())
+                    {
+                        Some(existing_profile) => {
+                            let mut merged = existing_profile.clone();
+                            if let Some(new_obj) = profile_obj.as_object() {
+                                for (key, value) in new_obj {
+                                    merged.insert(key.clone(), value.clone());
+                                }
+                            }
+                            Value::Object(merged)
+                        }
+                        None => profile_obj.clone(),
+                    };
+                    obj.insert("profiles".into(), json!([merged]));
                     if let Ok(pretty) = serde_json::to_string_pretty(&root) {
                         return pretty;
                     }

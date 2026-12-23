@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 24: alias properti RawAccel dilengkapi (varian nama
+  Y/X output DPI ratio dan kawan-kawan).
 - Milestone 23: perbaikan nyata skema RawAccel (milestone 22
   ternyata tidak memuat properti barunya).
 - Milestone 22: skema RawAccel dilengkapi dari kode sumbernya

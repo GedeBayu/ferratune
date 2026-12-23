@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 29: penataan tab RenAccel dipadatkan (parameter
+  dalam grid tiga kolom).
 - Milestone 28: RenAccel dilengkapi seperti aslinya (tabel
   konverter, anisotropi, Gain Mode, area uji mouse, pratinjau
   settings.json & log).

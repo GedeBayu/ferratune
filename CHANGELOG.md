@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 7: Startup Manager dengan deteksi dan kategori otomatis
+  (sebaiknya tetap aktif / boleh dimatikan / pilihanmu), pilihan per
+  entri, tombol matikan semua yang boleh dimatikan, toggle reversibel
+  yang sama dengan Task Manager, cadangan keadaan awal.
 - Milestone 6: header Cleaner dibekukan (judul, sub-tab, tombol
   pindai/analisis dan pemilih drive tetap terlihat; hanya hasil yang
   bergeser) dan menu samping diperbaiki (item aktif dengan aksen,

@@ -53,7 +53,9 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Milestone 3: updater dalam aplikasi + log salin/bersihkan selesai;
   pemilik memprioritaskan updater agar update langsung dari software.
 - Milestone 4: perluasan cleaner + analisis ruang disk selesai.
-- Berikutnya: diskusikan milestone 5 (Startup Manager reversibel)
+- Milestone 7: Startup Manager selesai.
+- Berikutnya: diskusikan Valorant Boost (termasuk keputusan batas
+  prioritas proses yang masih terbuka)
   sebelum membangun, sesuai aturan proyek. Optimasi CI ditunda sampai
   semua fitur selesai, atas keputusan pemilik.
 - Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses

@@ -11,7 +11,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 - [x] Deteksi slot RAM dan rekomendasi dual-channel bila hanya satu modul
 - [x] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
       laporan hasil, log
-- [ ] Startup Manager reversibel dengan label rekomendasi
+- [x] Startup Manager reversibel dengan label rekomendasi
 - [ ] Valorant Boost dasar: tutup aplikasi pilihan pengguna, power plan
       performa dengan restore, cache opsional, disclaimer bukan cheat
 - [ ] Konfigurasi `config.toml`, log lokal, tanpa telemetri

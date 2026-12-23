@@ -248,7 +248,20 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
         "U/D sensitivity ratio (up sens multiplier)": 1.0,
         "Degrees of rotation": p.rotation,
         "Degrees of angle snapping": 0.0,
-        "Input Speed Cap": 0.0
+        "Input Speed Cap": 0.0,
+        "Input speed calculation parameters": {
+            "Whole/combined accel (set false for 'by component' mode)": true,
+            "lpNorm": 2.0,
+            "Time in ms after which an input is weighted at half its original value.": 0.0,
+            "Time in ms after which scale is weighted at half its original value.": 0.0,
+            "Time in ms after which an output is weighted at half its original value.": 0.0
+        },
+        "Stretches domain by these factors": {"x": p.domain_x, "y": p.domain_y},
+        "Stretches accel range by these factors": {"x": p.range_x, "y": p.range_y},
+        "Output DPI": p.dpi,
+        "Y/X output DPI ratio (vertical/horizontal sensitivity ratio)": p.yx_ratio,
+        "L/R output DPI ratio (left/right sensitivity ratio)": 1.0,
+        "U/D output DPI ratio (up/down sensitivity ratio)": 1.0
     });
     if let Some(path) = existing {
         if let Ok(raw) = std::fs::read_to_string(path) {

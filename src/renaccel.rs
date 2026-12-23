@@ -284,7 +284,21 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
                             let mut merged = existing_profile.clone();
                             if let Some(new_obj) = profile_obj.as_object() {
                                 for (key, value) in new_obj {
-                                    merged.insert(key.clone(), value.clone());
+                                    match (
+                                        merged.get(key).and_then(|v| v.as_object()),
+                                        value.as_object(),
+                                    ) {
+                                        (Some(old_block), Some(new_block)) => {
+                                            let mut block = old_block.clone();
+                                            for (k, v) in new_block {
+                                                block.insert(k.clone(), v.clone());
+                                            }
+                                            merged.insert(key.clone(), Value::Object(block));
+                                        }
+                                        _ => {
+                                            merged.insert(key.clone(), value.clone());
+                                        }
+                                    }
                                 }
                             }
                             Value::Object(merged)
@@ -328,6 +342,12 @@ pub fn apply_profile(name: &str) -> (bool, String) {
         );
     };
     let settings_path = raw_dir.join("settings.json");
+    if settings_path.exists() {
+        let _ = std::fs::copy(
+            &settings_path,
+            raw_dir.join("settings.ferratune-backup.json"),
+        );
+    }
     let json_text = build_settings_json(&profile, Some(&settings_path));
     if let Err(e) = std::fs::write(&settings_path, &json_text) {
         return (false, format!("Gagal menulis settings.json: {e}"));

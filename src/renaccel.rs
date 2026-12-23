@@ -74,6 +74,10 @@ impl Default for Profile {
     }
 }
 
+fn default_valo_sens() -> f64 {
+    0.569
+}
+
 fn default_true() -> bool {
     true
 }
@@ -86,6 +90,8 @@ pub struct Store {
     pub auto_switch: bool,
     #[serde(default = "default_true")]
     pub apply_on_start: bool,
+    #[serde(default = "default_valo_sens")]
+    pub valo_sens: f64,
     pub game_profile: String,
     pub desktop_profile: String,
     pub profiles: Vec<Profile>,
@@ -118,6 +124,7 @@ impl Default for Store {
             raw_accel_dir: String::new(),
             auto_switch: false,
             apply_on_start: true,
+            valo_sens: 0.569,
             game_profile: "Valorant — Gede (Natural)".into(),
             desktop_profile: "Datar — Tanpa Accel".into(),
             profiles: vec![

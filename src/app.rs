@@ -194,7 +194,7 @@ impl FerraTuneApp {
             accel: renaccel::load_store(),
             accel_selected: 0,
             accel_status: None,
-            accel_valo_sens: 0.32,
+            accel_valo_sens: renaccel::load_store().valo_sens,
             accel_preview: None,
             accel_mouse_last: None,
             accel_mouse_speed: 0.0,
@@ -2264,41 +2264,50 @@ impl FerraTuneApp {
                         drag!("Sens multiplier", sens_mult, 0.01);
                         drag!("Input offset", input_offset, 0.1);
                         drag!("Output offset", output_offset, 0.01);
+                        ui.end_row();
                         drag!("Y/X ratio", yx_ratio, 0.01);
                         drag!("Rotasi (derajat)", rotation, 0.1);
                         ui.label(RichText::new("Gain Mode").color(theme::TEXT));
                         changed |= ui.checkbox(&mut p.gain, "").changed();
+                        ui.end_row();
                         drag!("Domain X", domain_x, 0.05);
                         drag!("Domain Y", domain_y, 0.05);
                         drag!("Range X", range_x, 0.05);
+                        ui.end_row();
                         drag!("Range Y", range_y, 0.05);
                         match p.mode.as_str() {
                             "natural" => {
                                 drag!("Limit (batas atas)", limit, 0.05);
                                 drag!("Decay rate", decay_rate, 0.01);
+                                ui.end_row();
                             }
                             "synchronous" => {
                                 drag!("Sync speed", sync_speed, 0.5);
                                 drag!("Motivity", motivity, 0.05);
                                 drag!("Gamma", gamma, 0.1);
+                                ui.end_row();
                                 drag!("Smooth", smooth, 0.05);
                             }
                             "classic" => {
                                 drag!("Acceleration", acceleration, 0.001);
                                 drag!("Exponent", exponent_classic, 0.1);
+                                ui.end_row();
                                 drag!("Cap X", cap_x, 1.0);
                                 drag!("Cap Y", cap_y, 0.05);
                             }
                             "power" => {
                                 drag!("Scale", scale, 0.05);
+                                ui.end_row();
                                 drag!("Exponent power", exponent_power, 0.01);
                                 drag!("Cap X", cap_x, 1.0);
                                 drag!("Cap Y", cap_y, 0.05);
+                                ui.end_row();
                             }
                             "jump" => {
                                 drag!("Jump speed (Cap X)", cap_x, 0.5);
                                 drag!("Output (Cap Y)", cap_y, 0.05);
                                 drag!("Smooth", smooth, 0.05);
+                                ui.end_row();
                             }
                             _ => {}
                         }
@@ -2320,7 +2329,13 @@ impl FerraTuneApp {
                 );
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Sens Valorant").color(theme::TEXT));
-                    ui.add(egui::DragValue::new(&mut self.accel_valo_sens).speed(0.01));
+                    if ui
+                        .add(egui::DragValue::new(&mut self.accel_valo_sens).speed(0.01))
+                        .changed()
+                    {
+                        self.accel.valo_sens = self.accel_valo_sens;
+                        renaccel::save_store(&self.accel);
+                    }
                     let dpi = self.accel.profiles[idx].dpi as f64;
                     let edpi = dpi * self.accel_valo_sens;
                     let cm360 = if edpi > 0.0 {

@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// Version of this build. Bump together with each GitHub Release tag
 /// (see docs/RELEASING.md).
-pub const CURRENT_VERSION: &str = "0.1.0-milestone.19";
+pub const CURRENT_VERSION: &str = "0.1.0-milestone.20";
 
 const RELEASES_API: &str = "https://api.github.com/repos/GedeBayu/ferratune/releases?per_page=10";
 
@@ -46,7 +46,7 @@ impl Release {
     }
 }
 
-/// Compare "0.1.0-milestone.19" style versions: numeric core first, a
+/// Compare "0.1.0-milestone.20" style versions: numeric core first, a
 /// plain release beats a prerelease of the same core, prerelease
 /// segments compare numerically where possible.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
@@ -184,16 +184,16 @@ mod tests {
             Ordering::Greater
         );
         assert_eq!(
-            compare_versions("0.1.0-milestone.19", "0.1.0-milestone.2"),
+            compare_versions("0.1.0-milestone.20", "0.1.0-milestone.2"),
             Ordering::Greater
         );
         assert_eq!(
-            compare_versions("0.1.0", "0.1.0-milestone.19"),
+            compare_versions("0.1.0", "0.1.0-milestone.20"),
             Ordering::Greater
         );
         assert_eq!(compare_versions("v0.2.0", "0.1.9"), Ordering::Greater);
         assert_eq!(
-            compare_versions("0.1.0-milestone.19", "0.1.0-milestone.19"),
+            compare_versions("0.1.0-milestone.20", "0.1.0-milestone.20"),
             Ordering::Equal
         );
     }

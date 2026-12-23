@@ -74,12 +74,18 @@ impl Default for Profile {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Store {
     pub active: String,
     pub raw_accel_dir: String,
     pub auto_switch: bool,
+    #[serde(default = "default_true")]
+    pub apply_on_start: bool,
     pub game_profile: String,
     pub desktop_profile: String,
     pub profiles: Vec<Profile>,
@@ -111,6 +117,7 @@ impl Default for Store {
             active: "Valorant — Gede (Natural)".into(),
             raw_accel_dir: String::new(),
             auto_switch: false,
+            apply_on_start: true,
             game_profile: "Valorant — Gede (Natural)".into(),
             desktop_profile: "Datar — Tanpa Accel".into(),
             profiles: vec![

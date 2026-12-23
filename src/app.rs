@@ -108,6 +108,16 @@ impl FerraTuneApp {
         updater::cleanup_old_exe();
         log_line("FerraTune started");
         boost::spawn_watcher();
+        {
+            let store = renaccel::load_store();
+            if store.apply_on_start {
+                let active = store.active.clone();
+                std::thread::spawn(move || {
+                    let (_, msg) = renaccel::apply_profile(&active);
+                    log_line(&format!("RenAccel saat dibuka: {msg}"));
+                });
+            }
+        }
         Self {
             config: Config::load(),
             rx: spawn_collector(),
@@ -2323,6 +2333,12 @@ impl FerraTuneApp {
                     .checkbox(
                         &mut self.accel.auto_switch,
                         "Profil Otomatis: ganti profil saat Valorant dibuka/ditutup",
+                    )
+                    .changed();
+                changed |= ui
+                    .checkbox(
+                        &mut self.accel.apply_on_start,
+                        "Terapkan profil aktif saat FerraTune dibuka",
                     )
                     .changed();
                 let names: Vec<String> =

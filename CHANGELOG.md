@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 19: settings.json RawAccel digabung ke profil yang
+  sudah ada supaya properti wajib versi RawAccel terbaru tidak hilang.
 - Milestone 18: writer.exe RawAccel kini dipanggil dengan argumen
   path settings.json seperti RenAccel asli.
 - Milestone 17: tab RenAccel: profil kurva RawAccel dengan grafik,

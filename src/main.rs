@@ -5,6 +5,7 @@ mod app;
 mod cleaner;
 mod config;
 mod platform;
+mod startup;
 mod system_info;
 mod theme;
 #[cfg(windows)]
@@ -29,6 +30,9 @@ fn main() -> eframe::Result<()> {
     // Elevated cleaner helper: no GUI, allowlisted category IDs only.
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = cleaner::helper_main(&args) {
+        std::process::exit(code);
+    }
+    if let Some(code) = startup::helper_main(&args) {
         std::process::exit(code);
     }
     let mut viewport = egui::ViewportBuilder::default()

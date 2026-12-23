@@ -1,5 +1,6 @@
 use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
+use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
 use crate::updater::{self, Release};
@@ -62,6 +63,10 @@ pub struct FerraTuneApp {
     analyzing: bool,
     analysis_cancel: Arc<AtomicBool>,
     delete_confirm: Option<std::path::PathBuf>,
+    startup_entries: Option<Vec<StartupEntry>>,
+    startup_selected: HashSet<String>,
+    startup_status: Option<String>,
+    startup_rx: Option<Receiver<Vec<StartupEntry>>>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -132,6 +137,10 @@ impl FerraTuneApp {
             analyzing: false,
             analysis_cancel: Arc::new(AtomicBool::new(false)),
             delete_confirm: None,
+            startup_entries: None,
+            startup_selected: HashSet::new(),
+            startup_status: None,
+            startup_rx: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -219,6 +228,16 @@ impl FerraTuneApp {
             if let Ok(analysis) = rx.try_recv() {
                 self.analyzing = false;
                 self.analysis = Some(analysis);
+            }
+        }
+        if let Some(rx) = &self.startup_rx {
+            if let Ok(entries) = rx.try_recv() {
+                self.startup_selected = entries
+                    .iter()
+                    .filter(|e| e.enabled && e.category() == StartupCategory::DisableOk)
+                    .map(|e| e.key())
+                    .collect();
+                self.startup_entries = Some(entries);
             }
         }
         if let Some(rx) = &self.clean_rx {
@@ -404,6 +423,8 @@ impl eframe::App for FerraTuneApp {
                 if self.config.tab == 1 {
                     // Cleaner keeps its header frozen; only results scroll.
                     self.cleaner_tab(ui);
+                } else if self.config.tab == 2 {
+                    self.startup_tab(ui);
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
@@ -1293,6 +1314,247 @@ impl FerraTuneApp {
                     }
                 }
             });
+        });
+    }
+
+    fn refresh_startup(&mut self) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.startup_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("ferratune-startup-list".into())
+            .spawn(move || {
+                let _ = tx.send(startup::list_entries());
+            })
+            .expect("spawn startup list");
+    }
+
+    fn apply_startup_toggles(&mut self, requests: Vec<ToggleRequest>) {
+        if requests.is_empty() {
+            return;
+        }
+        if let Some(entries) = &self.startup_entries {
+            startup::backup_once(entries);
+        }
+        let elevated = self.snap.as_ref().map(|s| s.elevated).unwrap_or(false);
+        let (admin, user): (Vec<_>, Vec<_>) = requests.into_iter().partition(|r| r.source.admin());
+        let mut failed = 0usize;
+        for req in &user {
+            if !startup::apply_toggle(req) {
+                failed += 1;
+            }
+            log_line(&format!(
+                "Startup {}: {}",
+                req.name,
+                if req.enable { "enabled" } else { "disabled" }
+            ));
+        }
+        if !admin.is_empty() {
+            if elevated {
+                for req in &admin {
+                    if !startup::apply_toggle(req) {
+                        failed += 1;
+                    }
+                    log_line(&format!(
+                        "Startup {}: {}",
+                        req.name,
+                        if req.enable { "enabled" } else { "disabled" }
+                    ));
+                }
+            } else {
+                let path = std::env::temp_dir()
+                    .join(format!("ferratune-startup-{}.json", std::process::id()));
+                let written = serde_json::to_string(&admin)
+                    .map(|json| std::fs::write(&path, json).is_ok())
+                    .unwrap_or(false);
+                let ok = written
+                    && crate::platform::run_elevated(&format!(
+                        "--helper-startup \"{}\"",
+                        path.display()
+                    ));
+                let _ = std::fs::remove_file(&path);
+                if !ok {
+                    failed += admin.len();
+                    self.startup_status =
+                        Some("Entri sistem dilewati (izin administrator ditolak).".into());
+                }
+            }
+        }
+        if failed == 0 {
+            self.startup_status =
+                Some("Berhasil. Perubahan berlaku mulai Windows menyala berikutnya.".into());
+        } else if self.startup_status.is_none() {
+            self.startup_status = Some(format!("{failed} entri gagal diubah."));
+        }
+        self.refresh_startup();
+    }
+
+    fn startup_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Startup Manager")
+                    .heading()
+                    .color(theme::TEXT),
+            );
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        ui.label(
+            RichText::new(
+                "Program yang jalan otomatis saat Windows menyala, terdeteksi dan \
+                 terkategori otomatis. Mematikan di sini sama seperti di Task Manager \
+                 dan selalu bisa dinyalakan lagi.",
+            )
+            .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        if self.startup_entries.is_none() && self.startup_rx.is_none() {
+            self.refresh_startup();
+        }
+        let entries = self.startup_entries.clone().unwrap_or_default();
+        let disable_selected: Vec<ToggleRequest> = entries
+            .iter()
+            .filter(|e| {
+                e.enabled
+                    && e.category() == StartupCategory::DisableOk
+                    && self.startup_selected.contains(&e.key())
+            })
+            .map(|e| ToggleRequest {
+                source: e.source,
+                name: e.name.clone(),
+                enable: false,
+            })
+            .collect();
+        ui.horizontal(|ui| {
+            if ui.button("Muat ulang").clicked() {
+                self.startup_status = None;
+                self.refresh_startup();
+            }
+            if ui
+                .add_enabled(
+                    !disable_selected.is_empty(),
+                    egui::Button::new(format!(
+                        "Matikan semua yang boleh dimatikan ({} terpilih)",
+                        disable_selected.len()
+                    )),
+                )
+                .clicked()
+            {
+                self.startup_status = None;
+                self.apply_startup_toggles(disable_selected.clone());
+            }
+            if let Some(status) = &self.startup_status {
+                ui.label(RichText::new(status).color(theme::ACCENT));
+            }
+        });
+        ui.add_space(10.0);
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if self.startup_entries.is_none() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Membaca entri startup…").color(theme::TEXT));
+                });
+                return;
+            }
+            for category in [
+                StartupCategory::DisableOk,
+                StartupCategory::Choice,
+                StartupCategory::Keep,
+            ] {
+                let group: Vec<&StartupEntry> = entries
+                    .iter()
+                    .filter(|e| e.category() == category)
+                    .collect();
+                if group.is_empty() {
+                    continue;
+                }
+                ui.label(
+                    RichText::new(format!("{} ({})", category.title(), group.len()))
+                        .strong()
+                        .color(theme::ACCENT),
+                );
+                ui.add_space(4.0);
+                for entry in group {
+                    theme::glass_card().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            if category == StartupCategory::DisableOk && entry.enabled {
+                                let mut checked = self.startup_selected.contains(&entry.key());
+                                if ui.checkbox(&mut checked, "").changed() {
+                                    if checked {
+                                        self.startup_selected.insert(entry.key());
+                                    } else {
+                                        self.startup_selected.remove(&entry.key());
+                                    }
+                                }
+                            }
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(&entry.name).strong().color(theme::TEXT),
+                                    );
+                                    ui.label(
+                                        RichText::new(entry.source.label())
+                                            .small()
+                                            .color(theme::TEXT_DIM),
+                                    );
+                                    if entry.source.admin() {
+                                        ui.label(
+                                            RichText::new("administrator")
+                                                .small()
+                                                .color(theme::ACCENT),
+                                        );
+                                    }
+                                });
+                                let cmd: String = if entry.command.chars().count() > 96 {
+                                    let head: String = entry.command.chars().take(48).collect();
+                                    let tail: String = entry
+                                        .command
+                                        .chars()
+                                        .skip(entry.command.chars().count() - 45)
+                                        .collect();
+                                    format!("{head}…{tail}")
+                                } else {
+                                    entry.command.clone()
+                                };
+                                ui.label(RichText::new(cmd).small().color(theme::TEXT_DIM))
+                                    .on_hover_text(&entry.command);
+                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let label = if entry.enabled { "Matikan" } else { "Nyalakan" };
+                                    if ui.button(label).clicked() {
+                                        self.startup_status = None;
+                                        self.apply_startup_toggles(vec![ToggleRequest {
+                                            source: entry.source,
+                                            name: entry.name.clone(),
+                                            enable: !entry.enabled,
+                                        }]);
+                                    }
+                                    ui.label(
+                                        RichText::new(if entry.enabled {
+                                            "Aktif"
+                                        } else {
+                                            "Nonaktif"
+                                        })
+                                        .strong()
+                                        .color(
+                                            if entry.enabled {
+                                                theme::ACCENT
+                                            } else {
+                                                theme::TEXT_DIM
+                                            },
+                                        ),
+                                    );
+                                },
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                }
+                ui.add_space(8.0);
+            }
         });
     }
 

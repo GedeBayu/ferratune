@@ -261,7 +261,16 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
         "Output DPI": p.dpi,
         "Y/X output DPI ratio (vertical/horizontal sensitivity ratio)": p.yx_ratio,
         "L/R output DPI ratio (left/right sensitivity ratio)": 1.0,
-        "U/D output DPI ratio (up/down sensitivity ratio)": 1.0
+        "U/D output DPI ratio (up/down sensitivity ratio)": 1.0,
+        "Y/X output DPI ratio (vertical sens multiplier)": p.yx_ratio,
+        "L/R output DPI ratio (left sens multiplier)": 1.0,
+        "U/D output DPI ratio (up sens multiplier)": 1.0,
+        "Y/X output DPI ratio": p.yx_ratio,
+        "L/R output DPI ratio": 1.0,
+        "U/D output DPI ratio": 1.0,
+        "By Component": false,
+        "Lock XY": true,
+        "Stretches": {"Domain": {"x": p.domain_x, "y": p.domain_y}, "Range": {"x": p.range_x, "y": p.range_y}}
     });
     if let Some(path) = existing {
         if let Ok(raw) = std::fs::read_to_string(path) {

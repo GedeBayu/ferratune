@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 3: pemeriksa pembaruan di Pengaturan (otomatis saat dibuka
+  atau manual, catatan rilis, unduh + verifikasi SHA-256 + pasang +
+  buka ulang), log aplikasi yang bisa dilihat/disalin/dibersihkan,
+  teks nama Windows di dashboard dihilangkan.
 - Milestone 2: Disk & Windows Cleaner dengan pindai + pratinjau per
   kategori, konfirmasi sebelum menghapus, laporan hasil sebenarnya,
   kategori pengguna dan administrator (helper UAC dengan daftar izin),

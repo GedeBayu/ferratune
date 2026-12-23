@@ -16,7 +16,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
       performa dengan restore, cache opsional, disclaimer bukan cheat
 - [ ] Konfigurasi `config.toml`, log lokal, tanpa telemetri
 - [ ] Icon aplikasi dan installer Inno Setup
-- [ ] Periksa pembaruan dari GitHub Releases + verifikasi SHA-256
+- [x] Periksa pembaruan dari GitHub Releases + verifikasi SHA-256
 - [x] CI GitHub Actions: fmt, clippy, test, build; rilis dari tag versi
 
 ## v0.2.0 — Service optimizer yang aman

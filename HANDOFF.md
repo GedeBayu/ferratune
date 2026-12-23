@@ -50,7 +50,9 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Milestone 2 selesai: Disk & Windows Cleaner (pindai/pratinjau per
   kategori, konfirmasi, laporan sebenarnya, helper admin UAC dengan
   daftar izin kategori, Recycle Bin + cache browser manual).
-- Berikutnya: diskusikan milestone 3 (Startup Manager reversibel)
+- Milestone 3: updater dalam aplikasi + log salin/bersihkan selesai;
+  pemilik memprioritaskan updater agar update langsung dari software.
+- Berikutnya: diskusikan milestone 4 (Startup Manager reversibel)
   sebelum membangun, sesuai aturan proyek. Optimasi CI ditunda sampai
   semua fitur selesai, atas keputusan pemilik.
 - Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses

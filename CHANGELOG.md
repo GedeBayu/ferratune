@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 30: grid parameter RenAccel benar-benar tiga kolom;
+  sens Valorant konverter kini tersimpan.
 - Milestone 29: penataan tab RenAccel dipadatkan (parameter
   dalam grid tiga kolom).
 - Milestone 28: RenAccel dilengkapi seperti aslinya (tabel

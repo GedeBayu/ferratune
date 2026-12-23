@@ -89,6 +89,9 @@ pub struct FerraTuneApp {
     accel_selected: usize,
     accel_status: Option<String>,
     accel_valo_sens: f64,
+    accel_preview: Option<String>,
+    accel_mouse_last: Option<(egui::Pos2, f64)>,
+    accel_mouse_speed: f64,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -192,6 +195,9 @@ impl FerraTuneApp {
             accel_selected: 0,
             accel_status: None,
             accel_valo_sens: 0.32,
+            accel_preview: None,
+            accel_mouse_last: None,
+            accel_mouse_speed: 0.0,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -2258,6 +2264,12 @@ impl FerraTuneApp {
                 drag!("Output offset", output_offset, 0.01);
                 drag!("Y/X ratio", yx_ratio, 0.01);
                 drag!("Rotasi (derajat)", rotation, 0.1);
+                changed |= ui.checkbox(&mut p.gain, "Gain Mode").changed();
+                ui.label(RichText::new("Anisotropi").strong().color(theme::TEXT));
+                drag!("Domain X", domain_x, 0.05);
+                drag!("Domain Y", domain_y, 0.05);
+                drag!("Range X", range_x, 0.05);
+                drag!("Range Y", range_y, 0.05);
                 match p.mode.as_str() {
                     "natural" => {
                         drag!("Limit (batas atas)", limit, 0.05);
@@ -2320,6 +2332,116 @@ impl FerraTuneApp {
                             .color(theme::ACCENT),
                     );
                 });
+                egui::Grid::new("accel_converter_table")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for head in ["Kecepatan", "Pengali", "Sens efektif", "cm/360"] {
+                            ui.label(RichText::new(head).strong().color(theme::TEXT));
+                        }
+                        ui.end_row();
+                        let profile = self.accel.profiles[idx].clone();
+                        for speed in [2.0, 5.0, 10.0, 20.0, 40.0, 60.0] {
+                            let mult = renaccel::eval_curve(&profile, speed);
+                            let eff = self.accel_valo_sens * mult;
+                            let edpi_eff = profile.dpi as f64 * eff;
+                            let cm = if edpi_eff > 0.0 {
+                                360.0 * 2.54 / (edpi_eff * 0.07)
+                            } else {
+                                0.0
+                            };
+                            ui.label(RichText::new(format!("{speed:.0} c/ms")).color(theme::TEXT));
+                            ui.label(RichText::new(format!("{mult:.3}x")).color(theme::TEXT));
+                            ui.label(RichText::new(format!("{eff:.3}")).color(theme::TEXT));
+                            ui.label(RichText::new(format!("{cm:.1} cm")).color(theme::TEXT));
+                            ui.end_row();
+                        }
+                    });
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Area uji gerak mouse")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 110.0),
+                    egui::Sense::hover(),
+                );
+                ui.painter_at(rect).rect_stroke(
+                    rect,
+                    12.0,
+                    egui::Stroke::new(1.0, theme::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+                if response.hovered() {
+                    if let Some(pos) = response.hover_pos() {
+                        let now = ui.input(|i| i.time);
+                        if let Some((last, last_time)) = self.accel_mouse_last {
+                            let dt_ms = ((now - last_time) * 1000.0).max(1.0);
+                            let dist = pos.distance(last) as f64;
+                            self.accel_mouse_speed = dist / dt_ms;
+                        }
+                        self.accel_mouse_last = Some((pos, now));
+                    }
+                } else {
+                    self.accel_mouse_last = None;
+                    self.accel_mouse_speed = 0.0;
+                }
+                let mult = renaccel::eval_curve(&self.accel.profiles[idx], self.accel_mouse_speed);
+                ui.painter_at(rect).text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!(
+                        "Gerakkan mouse di area ini\nKecepatan: {:.1} counts/ms • Pengali: {:.3}x",
+                        self.accel_mouse_speed, mult
+                    ),
+                    egui::FontId::proportional(14.0),
+                    theme::TEXT,
+                );
+                ui.ctx().request_repaint();
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Pratinjau settings.json & log")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Muat pratinjau settings.json").clicked() {
+                        self.accel_preview = Some(match &raw_dir {
+                            Some(dir) => std::fs::read_to_string(dir.join("settings.json"))
+                                .unwrap_or_else(|e| {
+                                    format!("Tidak bisa membaca settings.json: {e}")
+                                }),
+                            None => "RawAccel tidak terdeteksi.".to_string(),
+                        });
+                    }
+                    if ui.button("Salin JSON").clicked() {
+                        if let Some(text) = &self.accel_preview {
+                            crate::platform::copy_to_clipboard(text);
+                        }
+                    }
+                    if ui.button("Lihat log").clicked() {
+                        self.accel_preview = Some(crate::config::read_log());
+                    }
+                });
+                if let Some(text) = &self.accel_preview {
+                    egui::ScrollArea::vertical()
+                        .max_height(220.0)
+                        .id_salt("accel_preview_scroll")
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(text)
+                                    .monospace()
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                            );
+                        });
+                }
             });
             ui.add_space(8.0);
             theme::glass_card().show(ui, |ui| {

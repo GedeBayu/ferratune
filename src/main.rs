@@ -11,6 +11,7 @@ mod system_info;
 mod theme;
 #[cfg(windows)]
 mod tray;
+mod uninstaller;
 mod updater;
 
 use eframe::egui;

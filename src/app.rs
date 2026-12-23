@@ -4,6 +4,7 @@ use crate::config::{clear_log, log_line, read_log, Config};
 use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
+use crate::uninstaller::{self, InstalledApp, Remnant};
 use crate::updater::{self, Release};
 use eframe::egui::{self, Color32, RichText, Stroke, TextureHandle, Vec2};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -71,6 +72,15 @@ pub struct FerraTuneApp {
     startup_rx: Option<Receiver<Vec<StartupEntry>>>,
     boost_active: bool,
     boost_tray_tick: u64,
+    apps: Option<Vec<InstalledApp>>,
+    apps_rx: Option<Receiver<Vec<InstalledApp>>>,
+    app_search: String,
+    uninstall_confirm: Option<InstalledApp>,
+    uninstalling: bool,
+    remnants: Option<(String, Vec<Remnant>)>,
+    remnant_selected: HashSet<String>,
+    remnant_rx: Option<Receiver<(String, Vec<Remnant>)>>,
+    uninstall_status: Option<String>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -149,6 +159,15 @@ impl FerraTuneApp {
             startup_rx: None,
             boost_active: false,
             boost_tray_tick: 0,
+            apps: None,
+            apps_rx: None,
+            app_search: String::new(),
+            uninstall_confirm: None,
+            uninstalling: false,
+            remnants: None,
+            remnant_selected: HashSet::new(),
+            remnant_rx: None,
+            uninstall_status: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -390,6 +409,19 @@ impl eframe::App for FerraTuneApp {
             self.config.minimize_to_tray,
             std::sync::atomic::Ordering::Relaxed,
         );
+        if let Some(rx) = &self.apps_rx {
+            if let Ok(apps) = rx.try_recv() {
+                self.apps = Some(apps);
+            }
+        }
+        if let Some(rx) = &self.remnant_rx {
+            if let Ok((name, remnants)) = rx.try_recv() {
+                self.uninstalling = false;
+                self.remnant_selected = remnants.iter().map(|r| r.label.clone()).collect();
+                self.remnants = Some((name, remnants));
+                self.apps = None;
+            }
+        }
         self.boost_tick();
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
 
@@ -802,10 +834,20 @@ impl FerraTuneApp {
             {
                 self.cleaner_subtab = 1;
             }
+            if ui
+                .selectable_label(self.cleaner_subtab == 2, "Deep Uninstaller")
+                .clicked()
+            {
+                self.cleaner_subtab = 2;
+            }
         });
         ui.add_space(8.0);
         if self.cleaner_subtab == 1 {
             self.disk_analysis_tab(ui);
+            return;
+        }
+        if self.cleaner_subtab == 2 {
+            self.uninstaller_tab(ui);
             return;
         }
 
@@ -1600,6 +1642,7 @@ impl FerraTuneApp {
         let Some(snap) = self.snap.clone() else {
             return;
         };
+        let _ = &snap;
         // Tray status about every 2 seconds.
         self.boost_tray_tick += 1;
         #[cfg(windows)]
@@ -1792,6 +1835,192 @@ impl FerraTuneApp {
                     ui.label(RichText::new(format!("• {line}")).color(theme::TEXT_DIM));
                 }
             });
+        });
+    }
+
+    fn uninstaller_tab(&mut self, ui: &mut egui::Ui) {
+        if self.apps.is_none() && self.apps_rx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.apps_rx = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(uninstaller::list_apps());
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cari:").color(theme::TEXT));
+            ui.text_edit_singleline(&mut self.app_search);
+            if ui.button("Muat ulang").clicked() {
+                self.apps = None;
+                self.apps_rx = None;
+                self.remnants = None;
+                self.uninstall_status = None;
+            }
+            if self.uninstalling {
+                ui.spinner();
+                ui.label(RichText::new("Menjalankan uninstaller…").color(theme::TEXT));
+            }
+            if let Some(status) = &self.uninstall_status {
+                ui.label(RichText::new(status).color(theme::ACCENT));
+            }
+        });
+        ui.add_space(8.0);
+        if let Some(app) = self.uninstall_confirm.clone() {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!("Uninstall {}?", app.name))
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(
+                    RichText::new(
+                        "Uninstaller resmi aplikasi akan dijalankan. Setelah selesai, \
+                         FerraTune memindai sisa-sisanya untuk kamu periksa.",
+                    )
+                    .color(theme::TEXT_DIM),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Ya, uninstall").clicked() {
+                        self.uninstall_confirm = None;
+                        self.uninstalling = true;
+                        self.remnants = None;
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        self.remnant_rx = Some(rx);
+                        std::thread::spawn(move || {
+                            uninstaller::run_uninstaller(&app.uninstall_string);
+                            let remnants = uninstaller::scan_remnants(&app);
+                            let _ = tx.send((app.name.clone(), remnants));
+                        });
+                    }
+                    if ui.button("Batal").clicked() {
+                        self.uninstall_confirm = None;
+                    }
+                });
+            });
+            ui.add_space(8.0);
+        }
+        if let Some((name, remnants)) = self.remnants.clone() {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new(format!("Sisa {name} ({})", remnants.len()))
+                        .strong()
+                        .color(theme::ACCENT),
+                );
+                if remnants.is_empty() {
+                    ui.label(
+                        RichText::new("Tidak ada sisa yang terdeteksi. Bersih.")
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+                for remnant in &remnants {
+                    let mut checked = self.remnant_selected.contains(&remnant.label);
+                    let label = if remnant.kind == "registry" {
+                        format!("Registry: {}", remnant.label)
+                    } else {
+                        format!("{} ({})", remnant.label, fmt_bytes(remnant.size_bytes))
+                    };
+                    if ui.checkbox(&mut checked, label).changed() {
+                        if checked {
+                            self.remnant_selected.insert(remnant.label.clone());
+                        } else {
+                            self.remnant_selected.remove(&remnant.label);
+                        }
+                    }
+                }
+                if !remnants.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "Folder dipindah ke Recycle Bin. Registry dicadangkan dulu ke berkas .reg.",
+                        )
+                        .small()
+                        .color(theme::TEXT_DIM),
+                    );
+                    let selected: Vec<Remnant> = remnants
+                        .iter()
+                        .filter(|r| self.remnant_selected.contains(&r.label))
+                        .cloned()
+                        .collect();
+                    if ui
+                        .add_enabled(
+                            !selected.is_empty(),
+                            egui::Button::new(format!(
+                                "Bersihkan sisa terpilih ({})",
+                                selected.len()
+                            )),
+                        )
+                        .clicked()
+                    {
+                        let (done, failed) = uninstaller::purge_remnants(&selected);
+                        self.uninstall_status = Some(format!(
+                            "Sisa dibersihkan: {done}, gagal: {failed}."
+                        ));
+                        self.remnants = None;
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let Some(apps) = self.apps.clone() else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Membaca aplikasi terpasang…").color(theme::TEXT));
+                });
+                return;
+            };
+            let search = self.app_search.to_lowercase();
+            let mut shown = 0;
+            for app in apps.iter().filter(|a| {
+                search.is_empty()
+                    || a.name.to_lowercase().contains(&search)
+                    || a.publisher.to_lowercase().contains(&search)
+            }) {
+                shown += 1;
+                theme::glass_card().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&app.name).strong().color(theme::TEXT));
+                            ui.label(
+                                RichText::new(format!(
+                                    "{}{}{}",
+                                    app.publisher,
+                                    if app.size_kb > 0 {
+                                        format!(" • {}", fmt_bytes(app.size_kb * 1024))
+                                    } else {
+                                        String::new()
+                                    },
+                                    if app.protected() {
+                                        " • terlindungi"
+                                    } else {
+                                        ""
+                                    }
+                                ))
+                                .small()
+                                .color(theme::TEXT_DIM),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled(
+                                    !app.protected() && !self.uninstalling,
+                                    egui::Button::new("Uninstall"),
+                                )
+                                .clicked()
+                            {
+                                self.uninstall_confirm = Some(app.clone());
+                            }
+                        });
+                    });
+                });
+                ui.add_space(6.0);
+            }
+            ui.label(
+                RichText::new(format!("{shown} aplikasi"))
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
         });
     }
 

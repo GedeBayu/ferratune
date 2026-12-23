@@ -354,8 +354,10 @@ pub fn copy_to_clipboard(_text: &str) -> bool {
 
 /// When true, the native window procedure turns WM_CLOSE (the X button)
 /// into minimize instead of closing. Set from the app each frame.
+#[allow(dead_code)]
 pub static CLOSE_TO_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// Set before a real quit so WM_CLOSE is allowed through.
+#[allow(dead_code)]
 pub static ALLOW_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(windows)]

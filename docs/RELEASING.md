@@ -23,9 +23,13 @@ sebagai verifikasi di Windows asli, bukan jalur distribusi utama.
    `FerraTune-v<versi>-windows-x64.zip`, buat berkas `.sha256` untuk
    zip tersebut.
 4. Buat GitHub Release dengan tag `v<versi>` (prerelease untuk
-   milestone yang belum lengkap), unggah zip + `.sha256`, tulis
+   milestone yang belum lengkap), unggah zip + `.sha256` + `FerraTune.exe` + `FerraTune.exe.sha256` (aset exe dipakai updater dalam aplikasi), tulis
    catatan rilis berbahasa Indonesia: isi, cara menjalankan, dan
    batas kemampuan apa adanya.
 5. Installer Inno Setup menyusul untuk rilis MVP lengkap; sebelum itu
    rilis berupa zip portable. Binary belum ditandatangani kode,
    jadi Windows SmartScreen mungkin memberi peringatan.
+
+- Naikkan `CURRENT_VERSION` di `src/updater.rs` agar sama dengan tag
+  rilis sebelum cross-compile; updater membandingkan versi itu dengan
+  rilis terbaru di GitHub (termasuk prerelease).

@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod cleaner;
 mod config;
 mod platform;
 mod system_info;
@@ -24,6 +25,11 @@ fn window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
+    // Elevated cleaner helper: no GUI, allowlisted category IDs only.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = cleaner::helper_main(&args) {
+        std::process::exit(code);
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("FerraTune")
         .with_inner_size([1180.0, 760.0])

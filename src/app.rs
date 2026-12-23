@@ -1,9 +1,12 @@
+use crate::cleaner::{self, CleanReport, ScanEvent, ScanResult};
 use crate::config::{log_line, Config};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
 use eframe::egui::{self, Color32, RichText, Stroke, TextureHandle, Vec2};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 
 const TABS: [&str; 5] = [
     "Dashboard",
@@ -22,6 +25,18 @@ pub struct FerraTuneApp {
     bg: Option<TextureHandle>,
     portrait: Option<TextureHandle>,
     quitting: bool,
+    // Cleaner state
+    cleaner_scans: HashMap<String, ScanResult>,
+    cleaner_checked: HashMap<String, bool>,
+    cleaner_expanded: HashSet<String>,
+    scan_rx: Option<Receiver<ScanEvent>>,
+    scan_cancel: Arc<AtomicBool>,
+    scanning: bool,
+    scanned: bool,
+    confirm_clean: bool,
+    clean_rx: Option<Receiver<CleanReport>>,
+    cleaning: bool,
+    clean_report: Option<CleanReport>,
     #[cfg(windows)]
     tray: Option<crate::tray::Tray>,
 }
@@ -54,6 +69,20 @@ impl FerraTuneApp {
                 include_bytes!("../assets/portrait.jpg"),
             ),
             quitting: false,
+            cleaner_scans: HashMap::new(),
+            cleaner_checked: cleaner::categories()
+                .iter()
+                .map(|c| (c.id.to_string(), c.default_checked))
+                .collect(),
+            cleaner_expanded: HashSet::new(),
+            scan_rx: None,
+            scan_cancel: Arc::new(AtomicBool::new(false)),
+            scanning: false,
+            scanned: false,
+            confirm_clean: false,
+            clean_rx: None,
+            cleaning: false,
+            clean_report: None,
             #[cfg(windows)]
             tray: crate::tray::Tray::new(cc.egui_ctx.clone()),
         }
@@ -70,6 +99,115 @@ impl FerraTuneApp {
             push_history(&mut self.ram_history, ram_pct);
             self.snap = Some(snap);
         }
+        if let Some(rx) = &self.scan_rx {
+            while let Ok(event) = rx.try_recv() {
+                match event {
+                    ScanEvent::Category(result) => {
+                        self.cleaner_scans
+                            .insert(result.category_id.clone(), *result);
+                    }
+                    ScanEvent::Done => {
+                        self.scanning = false;
+                        self.scanned = true;
+                    }
+                }
+            }
+        }
+        if let Some(rx) = &self.clean_rx {
+            if let Ok(report) = rx.try_recv() {
+                log_line(&format!(
+                    "Cleaner: freed {} bytes, {} deleted, {} skipped",
+                    report.freed_bytes, report.deleted_files, report.skipped_files
+                ));
+                self.clean_report = Some(report);
+                self.cleaning = false;
+                self.scanned = false;
+                self.cleaner_scans.clear();
+            }
+        }
+    }
+
+    fn selected_categories(&self) -> Vec<String> {
+        cleaner::categories()
+            .iter()
+            .filter(|c| self.cleaner_checked.get(c.id).copied().unwrap_or(false))
+            .filter(|c| {
+                self.cleaner_scans
+                    .get(c.id)
+                    .map(|s| s.file_count > 0)
+                    .unwrap_or(false)
+            })
+            .map(|c| c.id.to_string())
+            .collect()
+    }
+
+    fn start_scan(&mut self) {
+        self.cleaner_scans.clear();
+        self.clean_report = None;
+        self.scanned = false;
+        self.scanning = true;
+        self.scan_cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        cleaner::spawn_scan(self.scan_cancel.clone(), tx);
+        self.scan_rx = Some(rx);
+    }
+
+    fn start_clean(&mut self) {
+        let selected = self.selected_categories();
+        if selected.is_empty() {
+            return;
+        }
+        self.confirm_clean = false;
+        self.cleaning = true;
+        let scans = self.cleaner_scans.clone();
+        let elevated = self.snap.as_ref().map(|s| s.elevated).unwrap_or(false);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.clean_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("ferratune-clean".into())
+            .spawn(move || {
+                let cancel = AtomicBool::new(false);
+                let cats = cleaner::categories();
+                let admin_ids: Vec<String> = selected
+                    .iter()
+                    .filter(|id| cats.iter().any(|c| c.id == id.as_str() && c.admin))
+                    .cloned()
+                    .collect();
+                let user_ids: Vec<String> = selected
+                    .iter()
+                    .filter(|id| !admin_ids.contains(id))
+                    .cloned()
+                    .collect();
+                let mut report = cleaner::clean_categories(&user_ids, &scans, &cancel);
+                if !admin_ids.is_empty() {
+                    if elevated {
+                        report.merge(cleaner::clean_categories(&admin_ids, &scans, &cancel));
+                    } else {
+                        // Elevated helper: allowlisted category IDs only.
+                        let result_path = std::env::temp_dir()
+                            .join(format!("ferratune-clean-{}.json", std::process::id()));
+                        let args = format!(
+                            "--helper-clean {} --result \"{}\"",
+                            admin_ids.join(","),
+                            result_path.display()
+                        );
+                        if crate::platform::run_elevated(&args) {
+                            if let Ok(json) = std::fs::read_to_string(&result_path) {
+                                if let Ok(helper) = serde_json::from_str::<CleanReport>(&json) {
+                                    report.merge(helper);
+                                }
+                            }
+                        } else {
+                            report
+                                .notes
+                                .push("Kategori administrator dilewati (izin ditolak).".into());
+                        }
+                        let _ = std::fs::remove_file(&result_path);
+                    }
+                }
+                let _ = tx.send(report);
+            })
+            .expect("spawn clean thread");
     }
 }
 
@@ -129,6 +267,7 @@ impl eframe::App for FerraTuneApp {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                     0 => self.dashboard(ui),
+                    1 => self.cleaner_tab(ui),
                     4 => self.settings(ui),
                     tab => placeholder(ui, TABS[tab.min(4)]),
                 });
@@ -409,6 +548,236 @@ impl FerraTuneApp {
                 );
             }
         });
+    }
+
+    fn cleaner_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cleaner").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        ui.label(
+            RichText::new(
+                "Pindai dulu, lihat pratinjaunya, baru bersihkan yang kamu centang. \
+                 Tidak ada penghapusan diam-diam.",
+            )
+            .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+
+        let selected = self.selected_categories();
+        let selected_bytes: u64 = selected
+            .iter()
+            .filter_map(|id| self.cleaner_scans.get(id))
+            .map(|s| s.total_bytes)
+            .sum();
+
+        ui.horizontal(|ui| {
+            if self.scanning {
+                ui.spinner();
+                ui.label(RichText::new("Memindai…").color(theme::TEXT));
+                if ui.button("Batal").clicked() {
+                    self.scan_cancel.store(true, Ordering::Relaxed);
+                }
+            } else if ui
+                .add_enabled(!self.cleaning, egui::Button::new("Pindai"))
+                .clicked()
+            {
+                self.start_scan();
+            }
+            if self.cleaning {
+                ui.spinner();
+                ui.label(RichText::new("Membersihkan…").color(theme::TEXT));
+            } else if self.scanned {
+                let label = format!(
+                    "Bersihkan {} (perkiraan {})",
+                    selected.len(),
+                    fmt_bytes(selected_bytes)
+                );
+                if ui
+                    .add_enabled(!selected.is_empty(), egui::Button::new(label))
+                    .clicked()
+                {
+                    self.confirm_clean = true;
+                }
+            }
+        });
+        ui.add_space(10.0);
+
+        if let Some(report) = &self.clean_report {
+            theme::glass_card().show(ui, |ui| {
+                ui.label(RichText::new("Selesai").strong().color(theme::ACCENT));
+                ui.label(
+                    RichText::new(format!(
+                        "Terbebaskan {} dari {} berkas. {} berkas dilewati (sedang dipakai/dikunci).",
+                        fmt_bytes(report.freed_bytes),
+                        report.deleted_files,
+                        report.skipped_files
+                    ))
+                    .color(theme::TEXT),
+                );
+                for note in &report.notes {
+                    ui.label(RichText::new(note).small().color(theme::WARN));
+                }
+            });
+            ui.add_space(10.0);
+        }
+
+        if self.confirm_clean {
+            theme::glass_card().show(ui, |ui| {
+                ui.label(
+                    RichText::new("Yakin membersihkan kategori ini?")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                for id in &selected {
+                    if let Some(cat) = cleaner::categories().iter().find(|c| c.id == id.as_str()) {
+                        let size = self
+                            .cleaner_scans
+                            .get(id)
+                            .map(|s| fmt_bytes(s.total_bytes))
+                            .unwrap_or_default();
+                        ui.label(
+                            RichText::new(format!("• {} — perkiraan {}", cat.name, size))
+                                .color(theme::TEXT_DIM),
+                        );
+                    }
+                }
+                if selected.iter().any(|id| id == "recycle_bin") {
+                    ui.label(
+                        RichText::new("Recycle Bin yang dikosongkan tidak bisa dikembalikan.")
+                            .color(theme::WARN),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Ya, bersihkan").clicked() {
+                        self.start_clean();
+                    }
+                    if ui.button("Batal").clicked() {
+                        self.confirm_clean = false;
+                    }
+                });
+            });
+            ui.add_space(10.0);
+        }
+
+        if !self.scanned && !self.scanning && self.clean_report.is_none() {
+            theme::glass_card().show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "Klik Pindai untuk melihat berkas sementara, cache, dan laporan \
+                         error yang bisa dibersihkan dengan aman.",
+                    )
+                    .color(theme::TEXT_DIM),
+                );
+            });
+            return;
+        }
+
+        for cat in cleaner::categories() {
+            let scan = self.cleaner_scans.get(cat.id);
+            theme::glass_card().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut checked = self.cleaner_checked.get(cat.id).copied().unwrap_or(false);
+                    if ui.checkbox(&mut checked, "").changed() {
+                        self.cleaner_checked.insert(cat.id.to_string(), checked);
+                    }
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(cat.name).strong().color(theme::TEXT));
+                            if cat.admin {
+                                ui.label(
+                                    RichText::new("administrator").small().color(theme::ACCENT),
+                                );
+                            }
+                        });
+                        ui.label(
+                            RichText::new(cat.description)
+                                .small()
+                                .color(theme::TEXT_DIM),
+                        );
+                    });
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| match scan {
+                            Some(s) => {
+                                ui.label(
+                                    RichText::new(fmt_bytes(s.total_bytes))
+                                        .strong()
+                                        .color(theme::ACCENT),
+                                );
+                                ui.label(
+                                    RichText::new(format!("{} berkas", s.file_count))
+                                        .small()
+                                        .color(theme::TEXT_DIM),
+                                );
+                            }
+                            None => {
+                                ui.spinner();
+                            }
+                        },
+                    );
+                });
+                if let Some(s) = scan {
+                    if !s.files.is_empty() {
+                        let expanded = self.cleaner_expanded.contains(cat.id);
+                        let label = if expanded {
+                            "–  Sembunyikan berkas"
+                        } else {
+                            "+  Lihat berkas"
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(label).small().color(theme::TEXT_DIM),
+                                )
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE),
+                            )
+                            .clicked()
+                        {
+                            if expanded {
+                                self.cleaner_expanded.remove(cat.id);
+                            } else {
+                                self.cleaner_expanded.insert(cat.id.to_string());
+                            }
+                        }
+                        if expanded {
+                            for (path, size) in s.files.iter().take(30) {
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(path.display().to_string())
+                                            .small()
+                                            .color(theme::TEXT_DIM),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new(fmt_bytes(*size))
+                                                    .small()
+                                                    .color(theme::TEXT_DIM),
+                                            );
+                                        },
+                                    );
+                                });
+                            }
+                            if s.files.len() > 30 {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "…dan {} berkas lainnya",
+                                        s.files.len() - 30
+                                    ))
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                                );
+                            }
+                        }
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        }
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {

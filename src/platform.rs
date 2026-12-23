@@ -126,3 +126,86 @@ pub fn ram_modules() -> Vec<RamModule> {
 pub fn ram_modules() -> Vec<RamModule> {
     Vec::new()
 }
+
+/// (bytes, item count) currently in the Recycle Bin, all drives.
+#[cfg(windows)]
+pub fn recycle_bin_size() -> (u64, usize) {
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+    unsafe {
+        let mut info = SHQUERYRBINFO {
+            cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+            ..Default::default()
+        };
+        if SHQueryRecycleBinW(None, &mut info).is_ok() {
+            (info.i64Size.max(0) as u64, info.i64NumItems.max(0) as usize)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn recycle_bin_size() -> (u64, usize) {
+    (0, 0)
+}
+
+#[cfg(windows)]
+pub fn empty_recycle_bin() -> bool {
+    use windows::Win32::UI::Shell::{
+        SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
+    };
+    unsafe {
+        SHEmptyRecycleBinW(
+            None,
+            None,
+            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+        )
+        .is_ok()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn empty_recycle_bin() -> bool {
+    false
+}
+
+/// Run this exe elevated (UAC prompt) with the given arguments and wait.
+/// Returns false when the user declines UAC or spawning fails.
+#[cfg(windows)]
+pub fn run_elevated(args: &str) -> bool {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(exe.to_string_lossy().as_ref());
+    let params = HSTRING::from(args);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    unsafe {
+        if ShellExecuteExW(&mut info).is_err() || info.hProcess.is_invalid() {
+            return false;
+        }
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let mut code = 1u32;
+        let _ = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+        code == 0
+    }
+}
+
+#[cfg(not(windows))]
+pub fn run_elevated(_args: &str) -> bool {
+    false
+}

@@ -219,12 +219,15 @@ fn build_settings_json(p: &Profile, existing: Option<&std::path::Path>) -> Strin
         "acceleration": p.acceleration,
         "decayRate": p.decay_rate,
         "growthRate": if p.gamma > 0.0 { p.gamma } else { 1.0 },
+        "gamma": if p.gamma > 0.0 { p.gamma } else { 1.0 },
         "motivity": p.motivity,
         "exponentClassic": p.exponent_classic,
         "scale": p.scale,
         "exponentPower": p.exponent_power,
         "limit": p.limit,
         "midpoint": if p.sync_speed > 0.0 { p.sync_speed } else { 5.0 },
+        "synchronousSpeed": if p.sync_speed > 0.0 { p.sync_speed } else { 5.0 },
+        "syncSpeed": if p.sync_speed > 0.0 { p.sync_speed } else { 5.0 },
         "smooth": p.smooth,
         "Cap / Jump": { "x": p.cap_x, "y": p.cap_y },
         "Cap mode": p.cap_mode,
@@ -382,25 +385,34 @@ pub fn apply_profile(name: &str) -> (bool, String) {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    match cmd.output() {
-        Ok(out) if !out.status.success() => (
-            false,
-            format!(
-                "writer.exe gagal (kode {:?}): {} {}",
+    let profile_name = profile.name.clone();
+    let profile_mode = profile.mode.clone();
+    std::thread::spawn(move || match cmd.output() {
+        Ok(out) if !out.status.success() => {
+            crate::config::log_line(&format!(
+                "RenAccel writer gagal (kode {:?}): {} {}",
                 out.status.code(),
                 String::from_utf8_lossy(&out.stdout).trim(),
                 String::from_utf8_lossy(&out.stderr).trim()
-            ),
-        ),
+            ));
+        }
         Ok(_) => {
             crate::config::log_line(&format!(
                 "RenAccel profil '{}' diterapkan (mode {}).",
-                profile.name, profile.mode
+                profile_name, profile_mode
             ));
-            (true, format!("Profil '{}' diterapkan.", profile.name))
         }
-        Err(e) => (false, format!("Gagal menjalankan writer.exe: {e}")),
-    }
+        Err(e) => {
+            crate::config::log_line(&format!("RenAccel gagal menjalankan writer.exe: {e}"));
+        }
+    });
+    (
+        true,
+        format!(
+            "Profil '{}' dikirim ke RawAccel. Bila writer menolak, dialognya muncul dan alasannya tercatat di log.",
+            profile.name
+        ),
+    )
 }
 
 /// Curve multiplier at input speed x (counts/ms), same formulas as the

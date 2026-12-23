@@ -20,8 +20,18 @@ pub struct VmSnapshot {
     pub connected: bool,
     pub strips: Vec<StripState>,
     pub output_volume: u32,
+    pub apps: Vec<AppVolume>,
     pub input_volume: u32,
     pub log: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AppVolume {
+    pub name: String,
+    pub pid: u32,
+    pub volume: u32,
+    pub mute: bool,
+    pub bound: bool,
 }
 
 pub struct VoiceMixer {
@@ -30,6 +40,9 @@ pub struct VoiceMixer {
 
 struct Inner {
     snapshot: VmSnapshot,
+    bound_apps: std::collections::HashSet<String>,
+    #[allow(dead_code)]
+    last_master: Option<u32>,
     #[cfg(windows)]
     bridge: Option<win::Bridge>,
 }
@@ -44,6 +57,8 @@ impl VoiceMixer {
     pub fn new() -> Self {
         let mut inner = Inner {
             snapshot: VmSnapshot::default(),
+            bound_apps: load_bound(),
+            last_master: None,
             #[cfg(windows)]
             bridge: None,
         };
@@ -80,6 +95,27 @@ impl VoiceMixer {
             }
             inner.snapshot.output_volume = win::endpoint_volume(false, None);
             inner.snapshot.input_volume = win::endpoint_volume(true, None);
+            let master = inner.snapshot.output_volume;
+            if let Some(prev) = inner.last_master {
+                if prev != master && prev > 0 {
+                    let ratio = master as f32 / prev as f32;
+                    for app in win::app_volumes() {
+                        if inner.bound_apps.contains(&app.name) {
+                            let scaled = ((app.volume as f32 * ratio).round() as u32).min(100);
+                            win::set_app_volume(app.pid, Some(scaled), None);
+                        }
+                    }
+                }
+            }
+            inner.last_master = Some(master);
+            let bound = inner.bound_apps.clone();
+            inner.snapshot.apps = win::app_volumes()
+                .into_iter()
+                .map(|mut app| {
+                    app.bound = bound.contains(&app.name);
+                    app
+                })
+                .collect();
         }
         inner.snapshot.clone()
     }
@@ -141,6 +177,30 @@ impl VoiceMixer {
         let _ = volume;
     }
 
+    pub fn set_app_volume(&self, pid: u32, volume: u32) {
+        #[cfg(windows)]
+        win::set_app_volume(pid, Some(volume), None);
+        #[cfg(not(windows))]
+        let _ = (pid, volume);
+    }
+
+    pub fn set_app_mute(&self, pid: u32, mute: bool) {
+        #[cfg(windows)]
+        win::set_app_volume(pid, None, Some(mute));
+        #[cfg(not(windows))]
+        let _ = (pid, mute);
+    }
+
+    pub fn set_app_bound(&self, name: &str, bound: bool) {
+        let mut inner = self.inner.lock().unwrap();
+        if bound {
+            inner.bound_apps.insert(name.to_string());
+        } else {
+            inner.bound_apps.remove(name);
+        }
+        save_bound(&inner.bound_apps);
+    }
+
     pub fn launch_banana(&self) {
         #[cfg(windows)]
         {
@@ -168,13 +228,14 @@ impl VoiceMixer {
 
 #[cfg(windows)]
 mod win {
-    use super::StripState;
+    use super::{AppVolume, StripState};
     use std::ffi::{c_char, c_float, c_long, CString};
-    use windows::core::PCWSTR;
+    use windows::core::{Interface, PCWSTR};
     use windows::Win32::Foundation::FreeLibrary;
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{
-        eCapture, eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator,
+        eCapture, eConsole, eRender, IAudioSessionControl2, IAudioSessionManager2,
+        IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
     };
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED,
@@ -332,6 +393,108 @@ mod win {
                 .GetMasterVolumeLevelScalar()
                 .map(|v| (v * 100.0).round() as u32)
                 .unwrap_or(0)
+        }
+    }
+    fn session_volumes() -> Vec<(u32, ISimpleAudioVolume)> {
+        let mut out = Vec::new();
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let Ok(enumerator) =
+                CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
+            else {
+                return out;
+            };
+            let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) else {
+                return out;
+            };
+            let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+                return out;
+            };
+            let Ok(sessions) = manager.GetSessionEnumerator() else {
+                return out;
+            };
+            let count = sessions.GetCount().unwrap_or(0);
+            for i in 0..count {
+                let Ok(control) = sessions.GetSession(i) else {
+                    continue;
+                };
+                let Ok(control2) = control.cast::<IAudioSessionControl2>() else {
+                    continue;
+                };
+                let pid = control2.GetProcessId().unwrap_or(0);
+                if pid == 0 {
+                    continue;
+                }
+                if let Ok(volume) = control.cast::<ISimpleAudioVolume>() {
+                    out.push((pid, volume));
+                }
+            }
+        }
+        out
+    }
+
+    pub fn app_volumes() -> Vec<AppVolume> {
+        let mut system = sysinfo::System::new();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let mut apps: Vec<AppVolume> = Vec::new();
+        for (pid, volume) in session_volumes() {
+            let name = system
+                .process(sysinfo::Pid::from_u32(pid))
+                .map(|p| p.name().to_string_lossy().to_string())
+                .unwrap_or_else(|| format!("PID {pid}"));
+            let level = unsafe { volume.GetMasterVolume().unwrap_or(0.0) };
+            let mute = unsafe { volume.GetMute().map(|b| b.as_bool()).unwrap_or(false) };
+            if let Some(existing) = apps.iter_mut().find(|a: &&mut AppVolume| a.pid == pid) {
+                existing.volume = (level * 100.0).round() as u32;
+                continue;
+            }
+            apps.push(AppVolume {
+                name,
+                pid,
+                volume: (level * 100.0).round() as u32,
+                mute,
+                bound: false,
+            });
+        }
+        apps.sort_by_key(|a| a.name.to_lowercase());
+        apps
+    }
+
+    pub fn set_app_volume(pid: u32, volume: Option<u32>, mute: Option<bool>) {
+        for (session_pid, session_volume) in session_volumes() {
+            if session_pid != pid {
+                continue;
+            }
+            unsafe {
+                if let Some(v) = volume {
+                    let _ = session_volume.SetMasterVolume(v as f32 / 100.0, std::ptr::null());
+                }
+                if let Some(m) = mute {
+                    let _ = session_volume.SetMute(m, std::ptr::null());
+                }
+            }
+        }
+    }
+}
+
+fn bound_path() -> Option<std::path::PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("FerraTune").join("voicemixer-bind.json"))
+}
+
+fn load_bound() -> std::collections::HashSet<String> {
+    bound_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_bound(bound: &std::collections::HashSet<String>) {
+    if let Some(path) = bound_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(text) = serde_json::to_string(bound) {
+            let _ = std::fs::write(path, text);
         }
     }
 }

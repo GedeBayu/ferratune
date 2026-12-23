@@ -2644,6 +2644,41 @@ impl FerraTuneApp {
             ui.add_space(8.0);
             theme::glass_card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Volume per aplikasi")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                if snap.apps.is_empty() {
+                    ui.label(
+                        RichText::new("Belum ada aplikasi yang mengeluarkan suara.")
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+                for app in &snap.apps {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(&app.name).color(theme::TEXT));
+                        let mut vol = app.volume as i32;
+                        if ui
+                            .add(egui::Slider::new(&mut vol, 0..=100).suffix("%"))
+                            .changed()
+                        {
+                            self.mixer.set_app_volume(app.pid, vol as u32);
+                        }
+                        let mut mute = app.mute;
+                        if ui.checkbox(&mut mute, "Mute").changed() {
+                            self.mixer.set_app_mute(app.pid, mute);
+                        }
+                        let mut bound = app.bound;
+                        if ui.checkbox(&mut bound, "Bind to master").changed() {
+                            self.mixer.set_app_bound(&app.name, bound);
+                        }
+                    });
+                }
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 if ui
                     .button(if self.mixer_log_open {
                         "Sembunyikan log diagnostik"

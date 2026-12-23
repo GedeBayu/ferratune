@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 21: gabung settings RawAccel lebih dalam (blok accel
+  ikut digabung) dan settings.json dicadangkan sebelum ditulis.
 - Milestone 20: format settings.json disesuaikan persis skema
   RawAccel 1.6.1 (nama properti stretches, Gain / Velocity,
   Cap / Jump, mode motivity).

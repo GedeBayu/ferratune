@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 22: skema RawAccel dilengkapi dari kode sumbernya
+  (Input speed calculation parameters dan properti wajib lain).
 - Milestone 21: gabung settings RawAccel lebih dalam (blok accel
   ikut digabung) dan settings.json dicadangkan sebelum ditulis.
 - Milestone 20: format settings.json disesuaikan persis skema

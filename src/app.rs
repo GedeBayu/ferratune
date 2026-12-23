@@ -2249,65 +2249,66 @@ impl FerraTuneApp {
                     .small()
                     .color(theme::TEXT_DIM),
                 );
-                macro_rules! drag {
-                    ($label:expr, $field:ident, $speed:expr) => {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new($label).color(theme::TEXT));
-                            changed |= ui
-                                .add(egui::DragValue::new(&mut p.$field).speed($speed))
-                                .changed();
-                        });
-                    };
-                }
-                drag!("Sens multiplier", sens_mult, 0.01);
-                drag!("Input offset", input_offset, 0.1);
-                drag!("Output offset", output_offset, 0.01);
-                drag!("Y/X ratio", yx_ratio, 0.01);
-                drag!("Rotasi (derajat)", rotation, 0.1);
-                changed |= ui.checkbox(&mut p.gain, "Gain Mode").changed();
-                ui.label(RichText::new("Anisotropi").strong().color(theme::TEXT));
-                drag!("Domain X", domain_x, 0.05);
-                drag!("Domain Y", domain_y, 0.05);
-                drag!("Range X", range_x, 0.05);
-                drag!("Range Y", range_y, 0.05);
-                match p.mode.as_str() {
-                    "natural" => {
-                        drag!("Limit (batas atas)", limit, 0.05);
-                        drag!("Decay rate", decay_rate, 0.01);
-                    }
-                    "synchronous" => {
-                        drag!("Sync speed", sync_speed, 0.5);
-                        drag!("Motivity", motivity, 0.05);
-                        drag!("Gamma", gamma, 0.1);
-                        drag!("Smooth", smooth, 0.05);
-                    }
-                    "classic" => {
-                        drag!("Acceleration", acceleration, 0.001);
-                        drag!("Exponent", exponent_classic, 0.1);
-                        drag!("Cap X", cap_x, 1.0);
-                        drag!("Cap Y", cap_y, 0.05);
-                    }
-                    "power" => {
-                        drag!("Scale", scale, 0.05);
-                        drag!("Exponent power", exponent_power, 0.01);
-                        drag!("Cap X", cap_x, 1.0);
-                        drag!("Cap Y", cap_y, 0.05);
-                    }
-                    "jump" => {
-                        drag!("Jump speed (Cap X)", cap_x, 0.5);
-                        drag!("Output (Cap Y)", cap_y, 0.05);
-                        drag!("Smooth", smooth, 0.05);
-                    }
-                    _ => {}
-                }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("DPI").color(theme::TEXT));
-                    changed |= ui.add(egui::DragValue::new(&mut p.dpi).speed(50)).changed();
-                    ui.label(RichText::new("Polling rate").color(theme::TEXT));
-                    changed |= ui
-                        .add(egui::DragValue::new(&mut p.poll).speed(125))
-                        .changed();
-                });
+                egui::Grid::new("accel_params_grid")
+                    .num_columns(6)
+                    .spacing([14.0, 8.0])
+                    .show(ui, |ui| {
+                        macro_rules! drag {
+                            ($label:expr, $field:ident, $speed:expr) => {
+                                ui.label(RichText::new($label).color(theme::TEXT));
+                                changed |= ui
+                                    .add(egui::DragValue::new(&mut p.$field).speed($speed))
+                                    .changed();
+                            };
+                        }
+                        drag!("Sens multiplier", sens_mult, 0.01);
+                        drag!("Input offset", input_offset, 0.1);
+                        drag!("Output offset", output_offset, 0.01);
+                        drag!("Y/X ratio", yx_ratio, 0.01);
+                        drag!("Rotasi (derajat)", rotation, 0.1);
+                        ui.label(RichText::new("Gain Mode").color(theme::TEXT));
+                        changed |= ui.checkbox(&mut p.gain, "").changed();
+                        drag!("Domain X", domain_x, 0.05);
+                        drag!("Domain Y", domain_y, 0.05);
+                        drag!("Range X", range_x, 0.05);
+                        drag!("Range Y", range_y, 0.05);
+                        match p.mode.as_str() {
+                            "natural" => {
+                                drag!("Limit (batas atas)", limit, 0.05);
+                                drag!("Decay rate", decay_rate, 0.01);
+                            }
+                            "synchronous" => {
+                                drag!("Sync speed", sync_speed, 0.5);
+                                drag!("Motivity", motivity, 0.05);
+                                drag!("Gamma", gamma, 0.1);
+                                drag!("Smooth", smooth, 0.05);
+                            }
+                            "classic" => {
+                                drag!("Acceleration", acceleration, 0.001);
+                                drag!("Exponent", exponent_classic, 0.1);
+                                drag!("Cap X", cap_x, 1.0);
+                                drag!("Cap Y", cap_y, 0.05);
+                            }
+                            "power" => {
+                                drag!("Scale", scale, 0.05);
+                                drag!("Exponent power", exponent_power, 0.01);
+                                drag!("Cap X", cap_x, 1.0);
+                                drag!("Cap Y", cap_y, 0.05);
+                            }
+                            "jump" => {
+                                drag!("Jump speed (Cap X)", cap_x, 0.5);
+                                drag!("Output (Cap Y)", cap_y, 0.05);
+                                drag!("Smooth", smooth, 0.05);
+                            }
+                            _ => {}
+                        }
+                        ui.label(RichText::new("DPI").color(theme::TEXT));
+                        changed |= ui.add(egui::DragValue::new(&mut p.dpi).speed(50)).changed();
+                        ui.label(RichText::new("Polling rate").color(theme::TEXT));
+                        changed |= ui
+                            .add(egui::DragValue::new(&mut p.poll).speed(125))
+                            .changed();
+                    });
             });
             ui.add_space(8.0);
             theme::glass_card().show(ui, |ui| {

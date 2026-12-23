@@ -397,7 +397,9 @@ impl eframe::App for FerraTuneApp {
             if self.config.minimize_to_tray && self.tray.is_some() {
                 self.hidden_to_tray = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                // Minimize instead of hide: a hidden window stops the
+                // UI loop, which breaks tray actions and re-showing.
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }
         }
         #[cfg(windows)]
@@ -410,12 +412,6 @@ impl eframe::App for FerraTuneApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     ctx.request_repaint();
                     crate::platform::show_main_window();
-                }
-                Some(crate::tray::TrayAction::CleanStandby) => {
-                    self.manual_standby();
-                }
-                Some(crate::tray::TrayAction::CleanCache) => {
-                    self.manual_cache();
                 }
                 Some(crate::tray::TrayAction::Quit) => {
                     self.deactivate_boost(false);

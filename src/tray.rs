@@ -7,8 +7,6 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
 pub enum TrayAction {
     Show,
     Quit,
-    CleanStandby,
-    CleanCache,
 }
 
 pub struct Tray {
@@ -43,9 +41,43 @@ impl Tray {
         // Wake the UI when a tray event arrives while hidden.
         let ctx2 = ctx.clone();
         let show_id_handler = show_id.clone();
+        let standby_id_handler = standby_id.clone();
+        let cache_id_handler = cache_id.clone();
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            // Act directly here: while minimized/hidden the UI loop may
+            // not run, so tray actions must not depend on it.
             if event.id == show_id_handler {
                 crate::platform::show_main_window();
+            } else if event.id == standby_id_handler {
+                std::thread::spawn(|| {
+                    let notify = crate::config::Config::load().boost_notify;
+                    if crate::boost::purge_standby() {
+                        crate::boost::notify(
+                            notify,
+                            "Standby RAM Dibersihkan",
+                            "Standby RAM berhasil dibersihkan.",
+                        );
+                    } else {
+                        crate::boost::notify(
+                            notify,
+                            "Standby RAM gagal dibersihkan",
+                            "Jalankan FerraTune sebagai administrator untuk aksi ini.",
+                        );
+                    }
+                });
+            } else if event.id == cache_id_handler {
+                std::thread::spawn(|| {
+                    let notify = crate::config::Config::load().boost_notify;
+                    let (files, bytes) = crate::boost::clean_caches(true);
+                    crate::boost::notify(
+                        notify,
+                        "Cache Cleaner Selesai",
+                        &format!(
+                            "{files} file dihapus ({} dibebaskan).",
+                            crate::system_info::fmt_bytes(bytes)
+                        ),
+                    );
+                });
             }
             ctx2.request_repaint();
         }));
@@ -89,12 +121,8 @@ impl Tray {
             if event.id == self.quit_id {
                 return Some(TrayAction::Quit);
             }
-            if event.id == self.standby_id {
-                return Some(TrayAction::CleanStandby);
-            }
-            if event.id == self.cache_id {
-                return Some(TrayAction::CleanCache);
-            }
+            // Standby/cache actions run directly in the menu handler.
+            let _ = (&self.standby_id, &self.cache_id);
         }
         None
     }

@@ -9,7 +9,7 @@ setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
       Boost, Pengaturan; tema Yukino Glass; minimize ke system tray
 - [x] Dashboard: CPU, RAM, disk, GPU, versi Windows, proses terberat
 - [x] Deteksi slot RAM dan rekomendasi dual-channel bila hanya satu modul
-- [ ] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
+- [x] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
       laporan hasil, log
 - [ ] Startup Manager reversibel dengan label rekomendasi
 - [ ] Valorant Boost dasar: tutup aplikasi pilihan pengguna, power plan

@@ -10,9 +10,9 @@ FerraTune adalah aplikasi desktop Windows yang ringan, ditulis dengan Rust dan e
 - menyiapkan laptop sebelum bermain Valorant (mode **Valorant Boost**);
 - memeriksa pembaruan dari GitHub Releases.
 
-> Status: milestone 1 selesai dibangun — kerangka aplikasi + dashboard
-> bertema Yukino Glass. Cleaner, Startup Manager, dan Valorant Boost
-> menyusul di milestone berikutnya. Belum ada rilis/installer.
+> Status: milestone 2 — dashboard + Disk & Windows Cleaner bertema
+> Yukino Glass, tersedia sebagai prerelease di GitHub Releases.
+> Startup Manager dan Valorant Boost menyusul; installer belum ada.
 
 ![Dashboard FerraTune bertema Yukino Glass](docs/dashboard.png)
 

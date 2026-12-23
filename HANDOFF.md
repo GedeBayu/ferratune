@@ -47,8 +47,12 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Artwork karakter hasil generate boleh naik ke repo atas keputusan
   pemilik (open source, tidak diperjualbelikan); catatan atribusi ada
   di `docs/DESIGN.md`.
-- Berikutnya: diskusikan milestone 2 (Disk & Windows Cleaner dengan
-  pratinjau) sebelum membangun, sesuai aturan proyek.
+- Milestone 2 selesai: Disk & Windows Cleaner (pindai/pratinjau per
+  kategori, konfirmasi, laporan sebenarnya, helper admin UAC dengan
+  daftar izin kategori, Recycle Bin + cache browser manual).
+- Berikutnya: diskusikan milestone 3 (Startup Manager reversibel)
+  sebelum membangun, sesuai aturan proyek. Optimasi CI ditunda sampai
+  semua fitur selesai, atas keputusan pemilik.
 - Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses
   game. Usulan auto-boost sisi sistem (power plan, tutup aplikasi
   pilihan pengguna, senyapkan notifikasi, restore setelah game tutup)

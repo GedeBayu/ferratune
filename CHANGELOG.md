@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 2: Disk & Windows Cleaner dengan pindai + pratinjau per
+  kategori, konfirmasi sebelum menghapus, laporan hasil sebenarnya,
+  kategori pengguna dan administrator (helper UAC dengan daftar izin),
+  Recycle Bin dan cache browser sebagai pilihan manual.
 - Milestone 1: kerangka aplikasi bertema Yukino Glass (sidebar Dashboard,
   Cleaner, Startup, Valorant Boost, Pengaturan), dashboard baca-saja
   (CPU, RAM, disk, GPU, versi Windows, aplikasi terberat yang bisa

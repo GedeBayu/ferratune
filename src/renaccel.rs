@@ -312,6 +312,7 @@ pub fn apply_profile(name: &str) -> (bool, String) {
         return (false, format!("Gagal menulis settings.json: {e}"));
     }
     let mut cmd = std::process::Command::new(raw_dir.join("writer.exe"));
+    cmd.arg(&settings_path).current_dir(&raw_dir);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -319,6 +320,15 @@ pub fn apply_profile(name: &str) -> (bool, String) {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     match cmd.output() {
+        Ok(out) if !out.status.success() => (
+            false,
+            format!(
+                "writer.exe gagal (kode {:?}): {} {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).trim(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        ),
         Ok(_) => {
             crate::config::log_line(&format!(
                 "RenAccel profil '{}' diterapkan (mode {}).",

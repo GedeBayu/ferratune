@@ -32,7 +32,7 @@ impl Tray {
         let status = MenuItem::new("Status: Standby", false, None);
         let show = MenuItem::new("Tampilkan FerraTune", true, None);
         let standby = MenuItem::new("Bersihkan Standby RAM Sekarang", true, None);
-        let cache = MenuItem::new("Bersihkan Cache Valorant & Shader", true, None);
+        let cache = MenuItem::new("Bersihkan Cache Valorant && Shader", true, None);
         let quit = MenuItem::new("Keluar (Restore & Exit)", true, None);
         let show_id = show.id().clone();
         let quit_id = quit.id().clone();

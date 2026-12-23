@@ -401,8 +401,11 @@ impl eframe::App for FerraTuneApp {
         if let Some(tray) = &self.tray {
             match tray.poll() {
                 Some(crate::tray::TrayAction::Show) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    ctx.request_repaint();
+                    crate::platform::show_main_window();
                 }
                 Some(crate::tray::TrayAction::CleanStandby) => {
                     self.manual_standby();

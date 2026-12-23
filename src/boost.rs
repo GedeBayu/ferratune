@@ -32,11 +32,14 @@ pub fn notify(enabled: bool, title: &str, body: &str) {
     }
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
-        let _ = notify_rust::Notification::new()
+        let mut notification = notify_rust::Notification::new();
+        notification
             .appname("FerraTune")
             .summary(&title)
-            .body(&body)
-            .show();
+            .body(&body);
+        #[cfg(windows)]
+        notification.app_id(crate::platform::APP_USER_MODEL_ID);
+        let _ = notification.show();
     });
 }
 

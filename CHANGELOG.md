@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 10: perbaikan akar bug jendela tidak muncul dari tray
+  (permintaan tutup yang menetap menyembunyikan ulang jendela);
+  identitas notifikasi dikembalikan agar notifikasi tetap muncul.
 - Milestone 9: identitas notifikasi FerraTune (bukan Windows
   PowerShell), perbaikan label menu tray dan tombol Tampilkan dari tray.
 - Milestone 8: Valorant Boost otomatis (power plan performa, timer

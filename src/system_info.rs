@@ -33,7 +33,6 @@ pub struct Snapshot {
     pub mem_available: u64,
     pub disks: Vec<DiskInfo>,
     pub top_processes: Vec<ProcessInfo>,
-    pub os_name: String,
     pub uptime_secs: u64,
     pub gpu: Option<GpuInfo>,
     pub ram_modules: Vec<RamModule>,
@@ -50,7 +49,6 @@ pub fn spawn_collector() -> Receiver<Snapshot> {
             let gpu = platform::gpu_info();
             let ram_modules = platform::ram_modules();
             let elevated = platform::is_elevated();
-            let os_name = System::long_os_version().unwrap_or_else(|| "Windows".into());
             let cpu_brand = sys
                 .cpus()
                 .first()
@@ -111,7 +109,6 @@ pub fn spawn_collector() -> Receiver<Snapshot> {
                     mem_available: sys.available_memory(),
                     disks: disk_infos,
                     top_processes: top,
-                    os_name: os_name.clone(),
                     uptime_secs: System::uptime(),
                     gpu: gpu.clone(),
                     ram_modules: ram_modules.clone(),

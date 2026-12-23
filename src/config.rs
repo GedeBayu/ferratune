@@ -8,6 +8,7 @@ pub struct Config {
     /// Long lists start closed; the open/closed state is remembered.
     pub processes_expanded: bool,
     pub minimize_to_tray: bool,
+    pub auto_update_check: bool,
 }
 
 impl Default for Config {
@@ -16,6 +17,7 @@ impl Default for Config {
             tab: 0,
             processes_expanded: false,
             minimize_to_tray: true,
+            auto_update_check: true,
         }
     }
 }
@@ -55,5 +57,21 @@ pub fn log_line(msg: &str) {
         {
             let _ = writeln!(f, "{msg}");
         }
+    }
+}
+
+pub fn log_path() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("FerraTune").join("ferratune.log"))
+}
+
+pub fn read_log() -> String {
+    log_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+pub fn clear_log() {
+    if let Some(path) = log_path() {
+        let _ = std::fs::write(path, "");
     }
 }

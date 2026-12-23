@@ -1,7 +1,8 @@
 use crate::cleaner::{self, CleanReport, ScanEvent, ScanResult};
-use crate::config::{log_line, Config};
+use crate::config::{clear_log, log_line, read_log, Config};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
 use crate::theme;
+use crate::updater::{self, Release};
 use eframe::egui::{self, Color32, RichText, Stroke, TextureHandle, Vec2};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +38,16 @@ pub struct FerraTuneApp {
     clean_rx: Option<Receiver<CleanReport>>,
     cleaning: bool,
     clean_report: Option<CleanReport>,
+    // Updater + log state
+    update_rx: Option<Receiver<Result<Option<Release>, String>>>,
+    checking_update: bool,
+    update_available: Option<Release>,
+    update_status: Option<String>,
+    installing_update: bool,
+    install_rx: Option<Receiver<Result<(), String>>>,
+    notes_expanded: bool,
+    log_expanded: bool,
+    log_text: String,
     #[cfg(windows)]
     tray: Option<crate::tray::Tray>,
 }
@@ -51,6 +62,7 @@ fn load_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> Option<Texture
 impl FerraTuneApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
+        updater::cleanup_old_exe();
         log_line("FerraTune started");
         Self {
             config: Config::load(),
@@ -83,6 +95,15 @@ impl FerraTuneApp {
             clean_rx: None,
             cleaning: false,
             clean_report: None,
+            update_rx: None,
+            checking_update: false,
+            update_available: None,
+            update_status: None,
+            installing_update: false,
+            install_rx: None,
+            notes_expanded: false,
+            log_expanded: false,
+            log_text: String::new(),
             #[cfg(windows)]
             tray: crate::tray::Tray::new(cc.egui_ctx.clone()),
         }
@@ -113,6 +134,41 @@ impl FerraTuneApp {
                 }
             }
         }
+        if let Some(rx) = &self.update_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.checking_update = false;
+                match result {
+                    Ok(Some(release)) => {
+                        self.update_status = Some(format!("Pembaruan tersedia: {}", release.name));
+                        self.update_available = Some(release);
+                    }
+                    Ok(None) => {
+                        self.update_status = Some("Sudah versi terbaru.".into());
+                        self.update_available = None;
+                    }
+                    Err(e) => {
+                        self.update_status = Some(format!("Gagal memeriksa pembaruan: {e}"));
+                    }
+                }
+            }
+        }
+        if let Some(rx) = &self.install_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.installing_update = false;
+                match result {
+                    Ok(()) => {
+                        log_line("Update installed, restarting");
+                        self.quitting = true;
+                        // New instance already spawned by the updater.
+                        std::process::exit(0);
+                    }
+                    Err(e) => {
+                        self.update_status = Some(format!("Pembaruan gagal: {e}"));
+                        log_line(&format!("Update failed: {e}"));
+                    }
+                }
+            }
+        }
         if let Some(rx) = &self.clean_rx {
             if let Ok(report) = rx.try_recv() {
                 log_line(&format!(
@@ -125,6 +181,21 @@ impl FerraTuneApp {
                 self.cleaner_scans.clear();
             }
         }
+    }
+
+    fn start_update_check(&mut self) {
+        if self.checking_update {
+            return;
+        }
+        self.checking_update = true;
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.update_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("ferratune-update-check".into())
+            .spawn(move || {
+                let _ = tx.send(updater::check_for_update());
+            })
+            .expect("spawn update check");
     }
 
     fn selected_categories(&self) -> Vec<String> {
@@ -222,6 +293,13 @@ impl eframe::App for FerraTuneApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll();
+        if self.config.auto_update_check
+            && self.update_rx.is_none()
+            && self.update_status.is_none()
+            && !self.checking_update
+        {
+            self.start_update_check();
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
 
         // Close button -> minimize to tray (when enabled).
@@ -399,12 +477,8 @@ impl FerraTuneApp {
             return;
         };
         ui.label(
-            RichText::new(format!(
-                "{}  •  menyala {}",
-                snap.os_name,
-                fmt_uptime(snap.uptime_secs)
-            ))
-            .color(theme::TEXT_DIM),
+            RichText::new(format!("Menyala {}", fmt_uptime(snap.uptime_secs)))
+                .color(theme::TEXT_DIM),
         );
         ui.add_space(8.0);
 
@@ -781,16 +855,154 @@ impl FerraTuneApp {
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Pengaturan").heading().color(theme::TEXT));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Pengaturan").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
         ui.add_space(8.0);
+
+        // Pembaruan
         theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Pembaruan").strong().color(theme::TEXT));
+            ui.label(
+                RichText::new(format!("Versi saat ini: {}", updater::CURRENT_VERSION))
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+            let mut auto = self.config.auto_update_check;
+            if ui
+                .checkbox(&mut auto, "Periksa pembaruan otomatis saat aplikasi dibuka")
+                .changed()
+            {
+                self.config.auto_update_check = auto;
+                self.config.save();
+            }
+            ui.horizontal(|ui| {
+                if self.checking_update {
+                    ui.spinner();
+                    ui.label(RichText::new("Memeriksa…").color(theme::TEXT));
+                } else if ui.button("Periksa pembaruan").clicked() {
+                    self.update_status = None;
+                    self.start_update_check();
+                }
+                if let Some(status) = &self.update_status {
+                    ui.label(RichText::new(status).color(theme::ACCENT));
+                }
+            });
+            if let Some(release) = self.update_available.clone() {
+                ui.add_space(6.0);
+                if let Some(body) = &release.body {
+                    let label = if self.notes_expanded {
+                        "–  Sembunyikan catatan rilis"
+                    } else {
+                        "+  Catatan rilis"
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(label).small().color(theme::TEXT_DIM))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE),
+                        )
+                        .clicked()
+                    {
+                        self.notes_expanded = !self.notes_expanded;
+                    }
+                    if self.notes_expanded {
+                        ui.label(RichText::new(body).small().color(theme::TEXT_DIM));
+                    }
+                }
+                ui.horizontal(|ui| {
+                    if self.installing_update {
+                        ui.spinner();
+                        ui.label(
+                            RichText::new("Mengunduh & memasang… aplikasi akan membuka ulang.")
+                                .color(theme::TEXT),
+                        );
+                    } else if ui.button("Unduh & pasang pembaruan").clicked() {
+                        self.installing_update = true;
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        self.install_rx = Some(rx);
+                        std::thread::Builder::new()
+                            .name("ferratune-update-install".into())
+                            .spawn(move || {
+                                let _ = tx.send(updater::download_and_install(&release));
+                            })
+                            .expect("spawn update install");
+                    }
+                });
+                ui.label(
+                    RichText::new(
+                        "Unduhan diverifikasi SHA-256 sebelum dipasang. Tidak ada pembaruan diam-diam.",
+                    )
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+            }
+        });
+        ui.add_space(10.0);
+
+        // Log aplikasi
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Log aplikasi").strong().color(theme::TEXT));
+            ui.label(
+                RichText::new("Catatan aktivitas dan error untuk diperiksa bila ada masalah.")
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+            ui.horizontal(|ui| {
+                let label = if self.log_expanded {
+                    "–  Sembunyikan log"
+                } else {
+                    "+  Lihat log"
+                };
+                if ui.button(label).clicked() {
+                    self.log_expanded = !self.log_expanded;
+                    if self.log_expanded {
+                        self.log_text = read_log();
+                    }
+                }
+                if ui.button("Salin log").clicked() {
+                    ui.ctx().copy_text(read_log());
+                }
+                if ui.button("Bersihkan log").clicked() {
+                    clear_log();
+                    self.log_text = String::new();
+                }
+            });
+            if self.log_expanded {
+                if self.log_text.is_empty() {
+                    ui.label(RichText::new("(log kosong)").small().color(theme::TEXT_DIM));
+                } else {
+                    egui::ScrollArea::vertical()
+                        .max_height(220.0)
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(&self.log_text)
+                                    .small()
+                                    .monospace()
+                                    .color(theme::TEXT_DIM),
+                            );
+                        });
+                }
+            }
+        });
+        ui.add_space(10.0);
+
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
             let mut v = self.config.minimize_to_tray;
-            if ui.checkbox(&mut v, "Tombol tutup menyembunyikan ke system tray").changed() {
+            if ui
+                .checkbox(&mut v, "Tombol tutup menyembunyikan ke system tray")
+                .changed()
+            {
                 self.config.minimize_to_tray = v;
                 self.config.save();
             }
             ui.label(
-                RichText::new("Keluar sepenuhnya lewat menu ikon tray. Pengaturan lain menyusul di milestone berikutnya.")
+                RichText::new("Keluar sepenuhnya lewat menu ikon tray.")
                     .small()
                     .color(theme::TEXT_DIM),
             );

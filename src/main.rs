@@ -9,6 +9,7 @@ mod system_info;
 mod theme;
 #[cfg(windows)]
 mod tray;
+mod updater;
 
 use eframe::egui;
 

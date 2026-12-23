@@ -75,6 +75,8 @@ pub struct FerraTuneApp {
     apps: Option<Vec<InstalledApp>>,
     apps_rx: Option<Receiver<Vec<InstalledApp>>>,
     app_search: String,
+    app_sort: u8,
+    app_filter: u8,
     uninstall_confirm: Option<InstalledApp>,
     uninstalling: bool,
     remnants: Option<(String, Vec<Remnant>)>,
@@ -162,6 +164,8 @@ impl FerraTuneApp {
             apps: None,
             apps_rx: None,
             app_search: String::new(),
+            app_sort: 0,
+            app_filter: 0,
             uninstall_confirm: None,
             uninstalling: false,
             remnants: None,
@@ -1505,6 +1509,22 @@ impl FerraTuneApp {
             })
             .collect();
         ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("app_sort")
+                .selected_text(["Nama A-Z", "Terbesar", "Terkecil"][self.app_sort as usize])
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.app_sort, 0, "Nama A-Z");
+                    ui.selectable_value(&mut self.app_sort, 1, "Terbesar");
+                    ui.selectable_value(&mut self.app_sort, 2, "Terkecil");
+                });
+            egui::ComboBox::from_id_salt("app_filter")
+                .selected_text(
+                    ["Semua", "Bisa di-uninstall", "Terlindungi"][self.app_filter as usize],
+                )
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.app_filter, 0, "Semua");
+                    ui.selectable_value(&mut self.app_filter, 1, "Bisa di-uninstall");
+                    ui.selectable_value(&mut self.app_filter, 2, "Terlindungi");
+                });
             if ui.button("Muat ulang").clicked() {
                 self.startup_status = None;
                 self.refresh_startup();
@@ -1849,6 +1869,22 @@ impl FerraTuneApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Cari:").color(theme::TEXT));
             ui.text_edit_singleline(&mut self.app_search);
+            egui::ComboBox::from_id_salt("app_sort")
+                .selected_text(["Nama A-Z", "Terbesar", "Terkecil"][self.app_sort as usize])
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.app_sort, 0, "Nama A-Z");
+                    ui.selectable_value(&mut self.app_sort, 1, "Terbesar");
+                    ui.selectable_value(&mut self.app_sort, 2, "Terkecil");
+                });
+            egui::ComboBox::from_id_salt("app_filter")
+                .selected_text(
+                    ["Semua", "Bisa di-uninstall", "Terlindungi"][self.app_filter as usize],
+                )
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.app_filter, 0, "Semua");
+                    ui.selectable_value(&mut self.app_filter, 1, "Bisa di-uninstall");
+                    ui.selectable_value(&mut self.app_filter, 2, "Terlindungi");
+                });
             if ui.button("Muat ulang").clicked() {
                 self.apps = None;
                 self.apps_rx = None;
@@ -1971,11 +2007,23 @@ impl FerraTuneApp {
             };
             let search = self.app_search.to_lowercase();
             let mut shown = 0;
-            for app in apps.iter().filter(|a| {
-                search.is_empty()
-                    || a.name.to_lowercase().contains(&search)
-                    || a.publisher.to_lowercase().contains(&search)
-            }) {
+            let mut sorted: Vec<&InstalledApp> = apps
+                .iter()
+                .filter(|a| {
+                    (search.is_empty()
+                        || a.name.to_lowercase().contains(&search)
+                        || a.publisher.to_lowercase().contains(&search))
+                        && (self.app_filter == 0
+                            || (self.app_filter == 1 && !a.protected())
+                            || (self.app_filter == 2 && a.protected()))
+                })
+                .collect();
+            match self.app_sort {
+                1 => sorted.sort_by_key(|a| std::cmp::Reverse(a.size_kb)),
+                2 => sorted.sort_by_key(|a| a.size_kb),
+                _ => sorted.sort_by_key(|a| a.name.to_lowercase()),
+            }
+            for app in sorted {
                 shown += 1;
                 theme::glass_card().show(ui, |ui| {
                     ui.set_width(ui.available_width());

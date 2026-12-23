@@ -387,7 +387,7 @@ impl eframe::App for FerraTuneApp {
         paint_background(ui, &self.bg);
 
         egui::Panel::left("sidebar")
-            .exact_size(224.0)
+            .exact_size(216.0)
             .resizable(false)
             .show_separator_line(false)
             .frame(theme::glass_panel())
@@ -401,12 +401,16 @@ impl eframe::App for FerraTuneApp {
                 bottom: 16,
             }))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
-                    0 => self.dashboard(ui),
-                    1 => self.cleaner_tab(ui),
-                    4 => self.settings(ui),
-                    tab => placeholder(ui, TABS[tab.min(4)]),
-                });
+                if self.config.tab == 1 {
+                    // Cleaner keeps its header frozen; only results scroll.
+                    self.cleaner_tab(ui);
+                } else {
+                    egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
+                        0 => self.dashboard(ui),
+                        4 => self.settings(ui),
+                        tab => placeholder(ui, TABS[tab.min(4)]),
+                    });
+                }
             });
     }
 }
@@ -468,35 +472,65 @@ impl FerraTuneApp {
 
         for (i, name) in TABS.iter().enumerate() {
             let selected = self.config.tab == i;
-            let text = RichText::new(*name)
-                .size(16.0)
-                .color(if selected {
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), egui::Sense::click());
+            let painter = ui.painter();
+            if selected {
+                painter.rect_filled(
+                    rect,
+                    14.0,
+                    Color32::from_rgba_unmultiplied(127, 212, 255, 62),
+                );
+                painter.rect_stroke(
+                    rect,
+                    14.0,
+                    Stroke::new(1.0, theme::ACCENT),
+                    egui::StrokeKind::Inside,
+                );
+                // Accent bar on the left edge of the active item.
+                let bar = egui::Rect::from_min_size(
+                    egui::pos2(rect.left() + 8.0, rect.center().y - 11.0),
+                    Vec2::new(3.0, 22.0),
+                );
+                painter.rect_filled(bar, 1.5, theme::ACCENT);
+            } else if response.hovered() {
+                painter.rect_filled(
+                    rect,
+                    14.0,
+                    Color32::from_rgba_unmultiplied(127, 212, 255, 24),
+                );
+            }
+            if selected {
+                theme::snowflake(
+                    painter,
+                    egui::pos2(rect.right() - 18.0, rect.center().y),
+                    7.0,
+                    theme::ACCENT,
+                );
+            }
+            painter.text(
+                egui::pos2(rect.left() + 22.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                name,
+                egui::FontId::proportional(16.0),
+                if selected {
                     theme::TEXT
                 } else {
                     theme::TEXT_DIM
-                })
-                .strong();
-            let btn = egui::Button::new(text)
-                .fill(if selected {
-                    Color32::from_rgba_unmultiplied(127, 212, 255, 80)
-                } else {
-                    Color32::TRANSPARENT
-                })
-                .stroke(if selected {
-                    Stroke::new(1.0, theme::ACCENT)
-                } else {
-                    Stroke::NONE
-                })
-                .corner_radius(14)
-                .min_size(Vec2::new(ui.available_width(), 42.0));
-            if ui.add(btn).clicked() && self.config.tab != i {
+                },
+            );
+            if response.clicked() && self.config.tab != i {
                 self.config.tab = i;
                 self.config.save();
             }
-            ui.add_space(2.0);
+            ui.add_space(4.0);
         }
 
-        ui.add_space(10.0);
+        // Status card pinned to the bottom of the sidebar.
+        let remaining = ui.available_height();
+        if remaining > 150.0 {
+            ui.add_space(remaining - 150.0);
+        }
         theme::glass_card().show(ui, |ui| {
             let elevated = self.snap.as_ref().map(|s| s.elevated).unwrap_or(false);
             ui.label(RichText::new("Mode").small().color(theme::TEXT_DIM));
@@ -765,7 +799,7 @@ impl FerraTuneApp {
             .color(theme::TEXT_DIM),
         );
         ui.add_space(10.0);
-
+        egui::ScrollArea::vertical().show(ui, |ui| {
         if let Some(report) = &self.clean_report {
             theme::glass_card().show(ui, |ui| {
                 ui.label(RichText::new("Selesai").strong().color(theme::ACCENT));
@@ -1070,6 +1104,7 @@ impl FerraTuneApp {
                 });
             }
         });
+        });
     }
 
     fn disk_analysis_tab(&mut self, ui: &mut egui::Ui) {
@@ -1124,133 +1159,140 @@ impl FerraTuneApp {
             }
         });
         ui.add_space(10.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if let Some(path) = self.delete_confirm.clone() {
+                theme::glass_card().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(format!("Pindahkan ke Recycle Bin? {}", path.display()))
+                            .color(theme::TEXT),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button("Ya, pindahkan").clicked() {
+                            if crate::platform::move_to_recycle_bin(&path) {
+                                log_line(&format!("Moved to Recycle Bin: {}", path.display()));
+                                if let Some(a) = &mut self.analysis {
+                                    a.largest_files.retain(|(p, _)| p != &path);
+                                }
+                            }
+                            self.delete_confirm = None;
+                        }
+                        if ui.button("Batal").clicked() {
+                            self.delete_confirm = None;
+                        }
+                    });
+                });
+                ui.add_space(10.0);
+            }
 
-        if let Some(path) = self.delete_confirm.clone() {
+            let Some(analysis) = self.analysis.clone() else {
+                return;
+            };
             theme::glass_card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
-                    RichText::new(format!("Pindahkan ke Recycle Bin? {}", path.display()))
-                        .color(theme::TEXT),
+                    RichText::new(format!(
+                        "{} — {} berkas, total {}",
+                        analysis.root,
+                        analysis.file_count,
+                        fmt_bytes(analysis.total_bytes)
+                    ))
+                    .strong()
+                    .color(theme::TEXT),
                 );
-                ui.horizontal(|ui| {
-                    if ui.button("Ya, pindahkan").clicked() {
-                        if crate::platform::move_to_recycle_bin(&path) {
-                            log_line(&format!("Moved to Recycle Bin: {}", path.display()));
-                            if let Some(a) = &mut self.analysis {
-                                a.largest_files.retain(|(p, _)| p != &path);
-                            }
-                        }
-                        self.delete_confirm = None;
-                    }
-                    if ui.button("Batal").clicked() {
-                        self.delete_confirm = None;
-                    }
-                });
+                ui.add_space(6.0);
+                let max = analysis
+                    .top_folders
+                    .first()
+                    .map(|(_, b, _)| *b)
+                    .unwrap_or(1);
+                for (name, bytes, count) in &analysis.top_folders {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(name).color(theme::TEXT));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(fmt_bytes(*bytes))
+                                    .strong()
+                                    .color(theme::ACCENT),
+                            );
+                            ui.label(
+                                RichText::new(format!("{count} berkas"))
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                            );
+                        });
+                    });
+                    let frac = *bytes as f32 / max as f32;
+                    let (rect, _) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width() * frac.max(0.02), 5.0),
+                        egui::Sense::hover(),
+                    );
+                    ui.painter().rect_filled(rect, 2.5, theme::ACCENT);
+                    ui.add_space(4.0);
+                }
             });
             ui.add_space(10.0);
-        }
-
-        let Some(analysis) = self.analysis.clone() else {
-            return;
-        };
-        theme::glass_card().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(format!(
-                    "{} — {} berkas, total {}",
-                    analysis.root,
-                    analysis.file_count,
-                    fmt_bytes(analysis.total_bytes)
-                ))
-                .strong()
-                .color(theme::TEXT),
-            );
-            ui.add_space(6.0);
-            let max = analysis
-                .top_folders
-                .first()
-                .map(|(_, b, _)| *b)
-                .unwrap_or(1);
-            for (name, bytes, count) in &analysis.top_folders {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(name).color(theme::TEXT));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(fmt_bytes(*bytes))
-                                .strong()
-                                .color(theme::ACCENT),
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new("Berkas terbesar").strong().color(theme::TEXT));
+                for (path, size) in &analysis.largest_files {
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_lowercase())
+                        .unwrap_or_default();
+                    let protected = matches!(
+                        name.as_str(),
+                        "pagefile.sys" | "hiberfil.sys" | "swapfile.sys"
+                    ) || path.to_string_lossy().contains("\\Recovery\\");
+                    // Fixed columns: path | size | action, always aligned.
+                    let (rect, _) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 28.0),
+                        egui::Sense::hover(),
+                    );
+                    let full = path.display().to_string();
+                    let shown: String = if full.chars().count() > 76 {
+                        let head: String = full.chars().take(36).collect();
+                        let tail: String = full.chars().skip(full.chars().count() - 37).collect();
+                        format!("{head}…{tail}")
+                    } else {
+                        full.clone()
+                    };
+                    let painter = ui.painter();
+                    painter.text(
+                        egui::pos2(rect.left(), rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        shown,
+                        egui::FontId::proportional(13.0),
+                        theme::TEXT_DIM,
+                    );
+                    painter.text(
+                        egui::pos2(rect.right() - 132.0, rect.center().y),
+                        egui::Align2::RIGHT_CENTER,
+                        fmt_bytes(*size),
+                        egui::FontId::proportional(13.0),
+                        theme::ACCENT,
+                    );
+                    let action_rect = egui::Rect::from_min_size(
+                        egui::pos2(rect.right() - 120.0, rect.center().y - 11.0),
+                        Vec2::new(120.0, 22.0),
+                    );
+                    if protected {
+                        painter.text(
+                            action_rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "berkas sistem",
+                            egui::FontId::proportional(13.0),
+                            theme::TEXT_DIM,
                         );
-                        ui.label(
-                            RichText::new(format!("{count} berkas"))
-                                .small()
-                                .color(theme::TEXT_DIM),
-                        );
-                    });
-                });
-                let frac = *bytes as f32 / max as f32;
-                let (rect, _) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width() * frac.max(0.02), 5.0),
-                    egui::Sense::hover(),
-                );
-                ui.painter().rect_filled(rect, 2.5, theme::ACCENT);
-                ui.add_space(4.0);
-            }
-        });
-        ui.add_space(10.0);
-        theme::glass_card().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("Berkas terbesar").strong().color(theme::TEXT));
-            for (path, size) in &analysis.largest_files {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_lowercase())
-                    .unwrap_or_default();
-                let protected = matches!(
-                    name.as_str(),
-                    "pagefile.sys" | "hiberfil.sys" | "swapfile.sys"
-                ) || path.to_string_lossy().contains("\\Recovery\\");
-                ui.horizontal(|ui| {
-                    let total = ui.available_width();
-                    let path_w = (total - 210.0).max(120.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(path_w, 18.0),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(path.display().to_string())
-                                        .small()
-                                        .color(theme::TEXT_DIM),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(path.display().to_string());
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(80.0, 18.0),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            ui.label(RichText::new(fmt_bytes(*size)).small().color(theme::ACCENT));
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(120.0, 18.0),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if protected {
-                                ui.label(
-                                    RichText::new("berkas sistem")
-                                        .small()
-                                        .color(theme::TEXT_DIM),
-                                );
-                            } else if ui.small_button("Ke Recycle Bin").clicked() {
-                                self.delete_confirm = Some(path.clone());
-                            }
-                        },
-                    );
-                });
-            }
+                    } else if ui
+                        .put(action_rect, egui::Button::new("Ke Recycle Bin").small())
+                        .on_hover_text(full)
+                        .clicked()
+                    {
+                        self.delete_confirm = Some(path.clone());
+                    }
+                }
+            });
         });
     }
 

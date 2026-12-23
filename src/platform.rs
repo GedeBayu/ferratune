@@ -312,3 +312,42 @@ pub fn show_main_window() {
 #[cfg(not(windows))]
 #[allow(dead_code)]
 pub fn show_main_window() {}
+
+/// Copy text to the Windows clipboard natively (egui copy_text is
+/// unreliable in this build).
+#[cfg(windows)]
+pub fn copy_to_clipboard(text: &str) -> bool {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return false;
+        }
+        let _ = EmptyClipboard();
+        let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        let bytes = wide.len() * 2;
+        let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, bytes) else {
+            let _ = CloseClipboard();
+            return false;
+        };
+        let ptr = GlobalLock(mem) as *mut u16;
+        if ptr.is_null() {
+            let _ = CloseClipboard();
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+        let _ = GlobalUnlock(mem);
+        let ok = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(mem.0))).is_ok();
+        let _ = CloseClipboard();
+        ok
+    }
+}
+
+#[cfg(not(windows))]
+pub fn copy_to_clipboard(_text: &str) -> bool {
+    false
+}

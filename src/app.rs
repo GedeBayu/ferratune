@@ -1980,7 +1980,7 @@ impl FerraTuneApp {
                     }
                 }
                 if ui.button("Salin log").clicked() {
-                    ui.ctx().copy_text(read_log());
+                    crate::platform::copy_to_clipboard(&read_log());
                 }
                 if ui.button("Bersihkan log").clicked() {
                     clear_log();

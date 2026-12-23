@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 18: writer.exe RawAccel kini dipanggil dengan argumen
+  path settings.json seperti RenAccel asli.
 - Milestone 17: tab RenAccel: profil kurva RawAccel dengan grafik,
   konverter cm/360, profil otomatis Valorant/desktop lewat watcher
   latar, deteksi folder RawAccel.

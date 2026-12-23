@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 5: perbaikan tampilan Analisis Ruang Disk (path panjang
+  terpotong rapi, ukuran dan tombol sejajar, berkas sistem tidak bisa
+  dihapus dari daftar) dan spinner kategori setelah pembersihan.
 - Milestone 4: perluasan cleaner (cache Brave, Discord & VS Code,
   pilihan berkas sementara baru, cleaner disk lain per drive) dan
   Analisis Ruang Disk (folder/berkas terbesar, hapus ke Recycle Bin).

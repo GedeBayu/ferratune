@@ -28,7 +28,6 @@ fn window_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result<()> {
-    platform::ensure_toast_identity();
     // Elevated cleaner helper: no GUI, allowlisted category IDs only.
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = cleaner::helper_main(&args) {

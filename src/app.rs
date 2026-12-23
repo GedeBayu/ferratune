@@ -30,6 +30,7 @@ pub struct FerraTuneApp {
     bg: Option<TextureHandle>,
     portrait: Option<TextureHandle>,
     quitting: bool,
+    hidden_to_tray: bool,
     // Cleaner state
     cleaner_scans: HashMap<String, ScanResult>,
     cleaner_checked: HashMap<String, bool>,
@@ -107,6 +108,7 @@ impl FerraTuneApp {
                 include_bytes!("../assets/portrait.jpg"),
             ),
             quitting: false,
+            hidden_to_tray: false,
             cleaner_scans: HashMap::new(),
             cleaner_checked: cleaner::categories()
                 .iter()
@@ -390,9 +392,10 @@ impl eframe::App for FerraTuneApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
 
         // Close button -> minimize to tray (when enabled).
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !self.hidden_to_tray {
             #[cfg(windows)]
             if self.config.minimize_to_tray && self.tray.is_some() {
+                self.hidden_to_tray = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             }
@@ -401,6 +404,7 @@ impl eframe::App for FerraTuneApp {
         if let Some(tray) = &self.tray {
             match tray.poll() {
                 Some(crate::tray::TrayAction::Show) => {
+                    self.hidden_to_tray = false;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);

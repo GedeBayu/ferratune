@@ -37,8 +37,6 @@ pub fn notify(enabled: bool, title: &str, body: &str) {
             .appname("FerraTune")
             .summary(&title)
             .body(&body);
-        #[cfg(windows)]
-        notification.app_id(crate::platform::APP_USER_MODEL_ID);
         let _ = notification.show();
     });
 }

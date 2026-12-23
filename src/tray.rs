@@ -42,8 +42,19 @@ impl Tray {
             .ok()?;
         // Wake the UI when a tray event arrives while hidden.
         let ctx2 = ctx.clone();
-        MenuEvent::set_event_handler(Some(move |_| ctx2.request_repaint()));
-        TrayIconEvent::set_event_handler(Some(move |_| ctx.request_repaint()));
+        let show_id_handler = show_id.clone();
+        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            if event.id == show_id_handler {
+                crate::platform::show_main_window();
+            }
+            ctx2.request_repaint();
+        }));
+        TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
+            if matches!(event, TrayIconEvent::DoubleClick { .. }) {
+                crate::platform::show_main_window();
+            }
+            ctx.request_repaint();
+        }));
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("FerraTune — Ringan. Bersih. Siap main.")

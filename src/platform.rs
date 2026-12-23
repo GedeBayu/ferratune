@@ -291,56 +291,6 @@ pub fn move_to_recycle_bin(_path: &std::path::Path) -> bool {
     false
 }
 
-pub const APP_USER_MODEL_ID: &str = "GedeBayu.FerraTune";
-
-/// Register a toast identity so notifications say "FerraTune" instead of
-/// the default Windows PowerShell identity.
-#[cfg(windows)]
-pub fn ensure_toast_identity() {
-    use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::Foundation::ERROR_SUCCESS;
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE,
-        REG_OPTION_NON_VOLATILE, REG_SZ,
-    };
-    use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-
-    unsafe {
-        let _ = SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(APP_USER_MODEL_ID));
-        let path = HSTRING::from(format!(
-            "Software\\Classes\\AppUserModelId\\{APP_USER_MODEL_ID}"
-        ));
-        let mut key = HKEY::default();
-        if RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            PCWSTR(path.as_ptr()),
-            None,
-            PCWSTR::null(),
-            REG_OPTION_NON_VOLATILE,
-            KEY_WRITE,
-            None,
-            &mut key,
-            None,
-        ) != ERROR_SUCCESS
-        {
-            return;
-        }
-        let exe = std::env::current_exe()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
-        for (name, value) in [("DisplayName", "FerraTune"), ("IconUri", exe.as_str())] {
-            let hname = HSTRING::from(name);
-            let wide: Vec<u16> = value.encode_utf16().chain([0]).collect();
-            let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
-            let _ = RegSetValueExW(key, PCWSTR(hname.as_ptr()), None, REG_SZ, Some(&bytes));
-        }
-        let _ = RegCloseKey(key);
-    }
-}
-
-#[cfg(not(windows))]
-pub fn ensure_toast_identity() {}
-
 /// Native fallback to bring the main window back from the tray.
 #[cfg(windows)]
 pub fn show_main_window() {
@@ -360,4 +310,5 @@ pub fn show_main_window() {
 }
 
 #[cfg(not(windows))]
+#[allow(dead_code)]
 pub fn show_main_window() {}

@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 25: nilai gamma dan synchronous speed RawAccel
+  dipastikan positif (default 1.0 dan 5.0).
 - Milestone 24: alias properti RawAccel dilengkapi (varian nama
   Y/X output DPI ratio dan kawan-kawan).
 - Milestone 23: perbaikan nyata skema RawAccel (milestone 22

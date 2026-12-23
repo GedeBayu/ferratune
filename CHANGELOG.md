@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 28: RenAccel dilengkapi seperti aslinya (tabel
+  konverter, anisotropi, Gain Mode, area uji mouse, pratinjau
+  settings.json & log).
 - Milestone 27: opsi terapkan profil RenAccel aktif saat
   FerraTune dibuka (default aktif).
 - Milestone 26: alias gamma/synchronousSpeed RawAccel ditambah.

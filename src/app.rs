@@ -388,6 +388,11 @@ impl eframe::App for FerraTuneApp {
         {
             self.start_update_check();
         }
+        crate::platform::install_close_to_tray();
+        crate::platform::CLOSE_TO_TRAY.store(
+            self.config.minimize_to_tray,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.boost_tick();
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
 
@@ -415,6 +420,7 @@ impl eframe::App for FerraTuneApp {
                 }
                 Some(crate::tray::TrayAction::Quit) => {
                     self.deactivate_boost(false);
+                    crate::platform::ALLOW_CLOSE.store(true, std::sync::atomic::Ordering::Relaxed);
                     self.quitting = true;
                     self.config.save();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);

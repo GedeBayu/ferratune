@@ -351,3 +351,62 @@ pub fn copy_to_clipboard(text: &str) -> bool {
 pub fn copy_to_clipboard(_text: &str) -> bool {
     false
 }
+
+/// When true, the native window procedure turns WM_CLOSE (the X button)
+/// into minimize instead of closing. Set from the app each frame.
+pub static CLOSE_TO_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Set before a real quit so WM_CLOSE is allowed through.
+pub static ALLOW_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+static ORIGINAL_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+#[cfg(windows)]
+unsafe extern "system" fn close_to_tray_wndproc(
+    hwnd: windows::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::LRESULT {
+    use std::sync::atomic::Ordering;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallWindowProcW, ShowWindow, SW_MINIMIZE, WM_CLOSE, WNDPROC,
+    };
+    if msg == WM_CLOSE
+        && CLOSE_TO_TRAY.load(Ordering::Relaxed)
+        && !ALLOW_CLOSE.load(Ordering::Relaxed)
+    {
+        let _ = ShowWindow(hwnd, SW_MINIMIZE);
+        return windows::Win32::Foundation::LRESULT(0);
+    }
+    let original = ORIGINAL_WNDPROC.load(Ordering::Relaxed);
+    let proc_: WNDPROC = std::mem::transmute(original);
+    CallWindowProcW(proc_, hwnd, msg, wparam, lparam)
+}
+
+/// Subclass the main window once so the X button minimizes to tray at
+/// the native level, independent of the UI loop.
+#[cfg(windows)]
+pub fn install_close_to_tray() {
+    use std::sync::atomic::Ordering;
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SetWindowLongPtrW, GWLP_WNDPROC};
+    if ORIGINAL_WNDPROC.load(Ordering::Relaxed) != 0 {
+        return;
+    }
+    unsafe {
+        if let Ok(hwnd) = FindWindowW(None, &HSTRING::from("FerraTune")) {
+            if !hwnd.is_invalid() {
+                let original = SetWindowLongPtrW(
+                    hwnd,
+                    GWLP_WNDPROC,
+                    close_to_tray_wndproc as *const () as isize,
+                );
+                ORIGINAL_WNDPROC.store(original, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn install_close_to_tray() {}

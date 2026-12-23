@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 12: tombol tutup selalu meminimalkan ke tray, termasuk
+  klik X kedua dan seterusnya; tombol Salin log diperbaiki.
 - Milestone 11: tombol tutup meminimalkan ke tray (bukan
   menyembunyikan, yang menghentikan loop UI), aksi tray standby/cache
   berjalan langsung dari handler tray.

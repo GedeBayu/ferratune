@@ -94,6 +94,7 @@ pub struct FerraTuneApp {
     accel_status: Option<String>,
     accel_valo_sens: f64,
     accel_preview: Option<String>,
+    accel_log_live: bool,
     accel_mouse_last: Option<(egui::Pos2, f64)>,
     accel_mouse_speed: f64,
     mixer: VoiceMixer,
@@ -209,6 +210,7 @@ impl FerraTuneApp {
             accel_status: None,
             accel_valo_sens: renaccel::load_store().valo_sens,
             accel_preview: None,
+            accel_log_live: false,
             accel_mouse_last: None,
             accel_mouse_speed: 0.0,
             mixer: VoiceMixer::new(),
@@ -2462,15 +2464,54 @@ impl FerraTuneApp {
                         });
                     }
                     if ui.button("Salin JSON").clicked() {
-                        if let Some(text) = &self.accel_preview {
+                        if self.accel_log_live {
+                            let text = crate::config::read_log();
+                            egui::ScrollArea::vertical()
+                                .max_height(220.0)
+                                .stick_to_bottom(true)
+                                .id_salt("accel_log_live_scroll")
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(&text)
+                                            .monospace()
+                                            .small()
+                                            .color(theme::TEXT_DIM),
+                                    );
+                                });
+                            ui.ctx()
+                                .request_repaint_after(std::time::Duration::from_millis(500));
+                        } else if let Some(text) = &self.accel_preview {
                             crate::platform::copy_to_clipboard(text);
                         }
                     }
-                    if ui.button("Lihat log").clicked() {
-                        self.accel_preview = Some(crate::config::read_log());
+                    if ui
+                        .button(if self.accel_log_live {
+                            "Sembunyikan log (live)"
+                        } else {
+                            "Lihat log (live)"
+                        })
+                        .clicked()
+                    {
+                        self.accel_log_live = !self.accel_log_live;
                     }
                 });
-                if let Some(text) = &self.accel_preview {
+                if self.accel_log_live {
+                    let text = crate::config::read_log();
+                    egui::ScrollArea::vertical()
+                        .max_height(220.0)
+                        .stick_to_bottom(true)
+                        .id_salt("accel_log_live_scroll")
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(&text)
+                                    .monospace()
+                                    .small()
+                                    .color(theme::TEXT_DIM),
+                            );
+                        });
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(500));
+                } else if let Some(text) = &self.accel_preview {
                     egui::ScrollArea::vertical()
                         .max_height(220.0)
                         .id_salt("accel_preview_scroll")
@@ -3003,11 +3044,15 @@ impl FerraTuneApp {
                 }
             });
             if self.log_expanded {
+                self.log_text = read_log();
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(500));
                 if self.log_text.is_empty() {
                     ui.label(RichText::new("(log kosong)").small().color(theme::TEXT_DIM));
                 } else {
                     egui::ScrollArea::vertical()
                         .max_height(220.0)
+                        .stick_to_bottom(true)
                         .show(ui, |ui| {
                             ui.label(
                                 RichText::new(&self.log_text)

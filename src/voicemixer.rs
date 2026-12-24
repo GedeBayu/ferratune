@@ -96,16 +96,6 @@ impl VoiceMixer {
             inner.snapshot.output_volume = win::endpoint_volume(false, None);
             inner.snapshot.input_volume = win::endpoint_volume(true, None);
             let master = inner.snapshot.output_volume;
-            if inner.last_master != Some(master) {
-                for app in win::app_volumes() {
-                    if let Some(offset) = inner.bound_apps.get(&app.name) {
-                        let target = (master as f32 + offset).clamp(0.0, 100.0);
-                        if (app.volume as f32 - target).abs() > 1.0 {
-                            win::set_app_volume_f32(app.pid, target / 100.0);
-                        }
-                    }
-                }
-            }
             inner.last_master = Some(master);
             let bound = inner.bound_apps.clone();
             inner.snapshot.apps = win::app_volumes()
@@ -116,7 +106,19 @@ impl VoiceMixer {
                 })
                 .collect();
         }
-        inner.snapshot.clone()
+        let mut snapshot = inner.snapshot.clone();
+        let app_log = crate::config::read_log();
+        let tail: Vec<String> = app_log
+            .lines()
+            .rev()
+            .take(30)
+            .map(|line| line.to_string())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        snapshot.log.extend(tail);
+        snapshot
     }
 
     #[allow(unused_mut, unused_variables)]

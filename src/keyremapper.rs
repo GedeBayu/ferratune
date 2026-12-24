@@ -476,7 +476,15 @@ mod win {
                         } else if let Some(combo) = st.combo_map.get(&(kb.vkCode as i32)).cloned() {
                             if is_down {
                                 if st.combo_active.insert(kb.vkCode as i32) {
-                                    send_combo(&combo);
+                                    crate::config::log_line(&format!(
+                                        "KeyRemapper: kombinasi dari {:#x} dipicu",
+                                        kb.vkCode
+                                    ));
+                                    let combo = combo.clone();
+                                    std::thread::spawn(move || {
+                                        std::thread::sleep(std::time::Duration::from_millis(60));
+                                        send_combo(&combo);
+                                    });
                                 }
                             } else {
                                 st.combo_active.remove(&(kb.vkCode as i32));

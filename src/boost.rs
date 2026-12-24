@@ -4,6 +4,17 @@
 use crate::config::log_line;
 
 pub const GAME_PROCESS: &str = "VALORANT-Win64-Shipping.exe";
+
+#[allow(dead_code)]
+pub fn valorant_running() -> bool {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.processes().values().any(|p| {
+        p.name()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(GAME_PROCESS)
+    })
+}
 pub const ULTIMATE_PLAN: &str = "01001011-0100-1111-0101-001188888883";
 pub const HIGH_PLAN: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 

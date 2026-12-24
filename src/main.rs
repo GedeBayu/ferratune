@@ -5,6 +5,7 @@ mod app;
 mod boost;
 mod cleaner;
 mod config;
+mod keyremapper;
 mod platform;
 mod renaccel;
 mod startup;

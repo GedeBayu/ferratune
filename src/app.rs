@@ -1,6 +1,7 @@
 use crate::boost;
 use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
+use crate::keyremapper::{self, KeyMapping, RemapProfile};
 use crate::renaccel::{self, Profile as AccelProfile, Store as AccelStore};
 use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
@@ -14,13 +15,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-const TABS: [&str; 7] = [
+const TABS: [&str; 8] = [
     "Dashboard",
     "Cleaner",
     "Startup",
     "Valorant Boost",
     "RenAccel",
     "VoiceMixer",
+    "KeyRemapper",
     "Pengaturan",
 ];
 
@@ -96,6 +98,11 @@ pub struct FerraTuneApp {
     accel_mouse_speed: f64,
     mixer: VoiceMixer,
     mixer_log_open: bool,
+    remap: RemapProfile,
+    remap_simple_from: String,
+    remap_simple_to: String,
+    remap_combo_from: String,
+    remap_combo_to: String,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -115,6 +122,7 @@ impl FerraTuneApp {
         updater::cleanup_old_exe();
         log_line("FerraTune started");
         boost::spawn_watcher();
+        keyremapper::start();
         {
             let store = renaccel::load_store();
             if store.apply_on_start {
@@ -204,6 +212,11 @@ impl FerraTuneApp {
             accel_mouse_speed: 0.0,
             mixer: VoiceMixer::new(),
             mixer_log_open: false,
+            remap: keyremapper::load_profile(),
+            remap_simple_from: String::new(),
+            remap_simple_to: String::new(),
+            remap_combo_from: String::new(),
+            remap_combo_to: String::new(),
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -522,11 +535,13 @@ impl eframe::App for FerraTuneApp {
                     self.renaccel_tab(ui);
                 } else if self.config.tab == 5 {
                     self.voicemixer_tab(ui);
+                } else if self.config.tab == 6 {
+                    self.keyremapper_tab(ui);
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
-                        6 => self.settings(ui),
-                        tab => placeholder(ui, TABS[tab.min(6)]),
+                        7 => self.settings(ui),
+                        tab => placeholder(ui, TABS[tab.min(7)]),
                     });
                 }
             });
@@ -2698,6 +2713,164 @@ impl FerraTuneApp {
         });
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(500));
+    }
+
+    fn keyremapper_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("KeyRemapper").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        let game = keyremapper::valorant_running();
+        let status = if !self.remap.enabled {
+            "Status: Nonaktif"
+        } else if self.remap.auto_pause_valorant && game {
+            "Status: Jeda (Valorant)"
+        } else {
+            "Status: Aktif"
+        };
+        ui.label(
+            RichText::new(format!(
+                "{status} • Valorant: {}",
+                if game { "AKTIF" } else { "Standby" }
+            ))
+            .color(theme::ACCENT),
+        );
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            changed |= ui
+                .checkbox(&mut self.remap.enabled, "Aktifkan KeyRemapper")
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.remap.copilot_to_ctrl,
+                    "Tombol Copilot \u{2192} Right Ctrl (Mode TAP Latch)",
+                )
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.remap.auto_pause_valorant,
+                    "Auto-Pause saat Valorant Aktif",
+                )
+                .changed();
+        });
+        ui.label(
+            RichText::new("Copilot mode TAP: tekan & lepas Copilot lalu tekan huruf (mis. P/C/V = Ctrl+P/C/V). Untuk Ctrl+Shift gunakan Shift kanan.")
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Mapping Sederhana (1 Tombol \u{2192} 1 Tombol)")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                if self.remap.simple_mappings.is_empty() {
+                    ui.label(RichText::new("Belum ada mapping sederhana.").color(theme::TEXT_DIM));
+                }
+                let mut remove: Option<usize> = None;
+                for (i, m) in self.remap.simple_mappings.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        changed |= ui.checkbox(&mut m.enabled, "").changed();
+                        ui.label(
+                            RichText::new(format!("{} \u{2192} {}", m.from, m.to))
+                                .color(theme::TEXT),
+                        );
+                        if ui.button("Hapus").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = remove {
+                    self.remap.simple_mappings.remove(i);
+                    changed = true;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Dari").color(theme::TEXT));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.remap_simple_from)
+                            .desired_width(120.0),
+                    );
+                    ui.label(RichText::new("Ke").color(theme::TEXT));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.remap_simple_to).desired_width(120.0),
+                    );
+                    if ui.button("Tambah").clicked()
+                        && keyremapper::parse_vk(&self.remap_simple_from).is_some()
+                        && keyremapper::parse_vk(&self.remap_simple_to).is_some()
+                    {
+                        self.remap.simple_mappings.push(KeyMapping {
+                            from: self.remap_simple_from.trim().to_string(),
+                            to: self.remap_simple_to.trim().to_string(),
+                            enabled: true,
+                        });
+                        self.remap_simple_from.clear();
+                        self.remap_simple_to.clear();
+                        changed = true;
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Mapping Kombinasi (1 Tombol \u{2192} Kombinasi)")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                if self.remap.combo_mappings.is_empty() {
+                    ui.label(RichText::new("Belum ada mapping kombinasi.").color(theme::TEXT_DIM));
+                }
+                let mut remove: Option<usize> = None;
+                for (i, m) in self.remap.combo_mappings.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        changed |= ui.checkbox(&mut m.enabled, "").changed();
+                        ui.label(
+                            RichText::new(format!("{} \u{2192} {}", m.from, m.to))
+                                .color(theme::TEXT),
+                        );
+                        if ui.button("Hapus").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = remove {
+                    self.remap.combo_mappings.remove(i);
+                    changed = true;
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Dari").color(theme::TEXT));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.remap_combo_from).desired_width(120.0),
+                    );
+                    ui.label(RichText::new("Ke (mis. Ctrl+Shift+P)").color(theme::TEXT));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.remap_combo_to).desired_width(160.0),
+                    );
+                    if ui.button("Tambah").clicked()
+                        && keyremapper::parse_vk(&self.remap_combo_from).is_some()
+                        && !self.remap_combo_to.trim().is_empty()
+                    {
+                        self.remap.combo_mappings.push(KeyMapping {
+                            from: self.remap_combo_from.trim().to_string(),
+                            to: self.remap_combo_to.trim().to_string(),
+                            enabled: true,
+                        });
+                        self.remap_combo_from.clear();
+                        self.remap_combo_to.clear();
+                        changed = true;
+                    }
+                });
+            });
+        });
+        if changed {
+            keyremapper::apply_profile(&self.remap);
+        }
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {

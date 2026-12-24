@@ -486,56 +486,6 @@ pub fn helper_main(args: &[String]) -> Option<i32> {
     Some(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fixture(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("ferratune-test-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("sub")).unwrap();
-        std::fs::write(dir.join("a.tmp"), b"12345").unwrap();
-        std::fs::write(dir.join("sub/b.tmp"), b"123").unwrap();
-        dir
-    }
-
-    #[test]
-    fn path_safety() {
-        let dir = fixture("path");
-        assert!(path_inside_root(&dir, &dir.join("a.tmp")));
-        assert!(!path_inside_root(&dir, &dir));
-        assert!(!path_inside_root(&dir, Path::new("/etc/hosts")));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn scan_and_delete_fixture() {
-        let dir = fixture("scan");
-        let cat = Category {
-            id: "test",
-            name: "test",
-            description: "",
-            admin: false,
-            default_checked: true,
-            kind: CategoryKind::Files,
-            roots: vec![dir.clone()],
-            files: vec![],
-            pattern: None,
-            min_age: Duration::ZERO,
-        };
-        let cancel = AtomicBool::new(false);
-        let scan = scan_category(&cat, &cancel);
-        assert_eq!(scan.file_count, 2);
-        assert_eq!(scan.total_bytes, 8);
-        let report = delete_files(&cat, &scan.files, &cancel);
-        assert_eq!(report.deleted_files, 2);
-        assert_eq!(report.freed_bytes, 8);
-        assert!(dir.exists(), "root itself must survive");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
 /// Folders never entered when scanning a whole drive.
 const SKIP_DIRS: [&str; 6] = [
     "$recycle.bin",
@@ -676,5 +626,55 @@ pub fn analyze_drive(root: &Path, cancel: &AtomicBool) -> DiskAnalysis {
         file_count: count,
         top_folders,
         largest_files: largest,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("ferratune-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.tmp"), b"12345").unwrap();
+        std::fs::write(dir.join("sub/b.tmp"), b"123").unwrap();
+        dir
+    }
+
+    #[test]
+    fn path_safety() {
+        let dir = fixture("path");
+        assert!(path_inside_root(&dir, &dir.join("a.tmp")));
+        assert!(!path_inside_root(&dir, &dir));
+        assert!(!path_inside_root(&dir, Path::new("/etc/hosts")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_and_delete_fixture() {
+        let dir = fixture("scan");
+        let cat = Category {
+            id: "test",
+            name: "test",
+            description: "",
+            admin: false,
+            default_checked: true,
+            kind: CategoryKind::Files,
+            roots: vec![dir.clone()],
+            files: vec![],
+            pattern: None,
+            min_age: Duration::ZERO,
+        };
+        let cancel = AtomicBool::new(false);
+        let scan = scan_category(&cat, &cancel);
+        assert_eq!(scan.file_count, 2);
+        assert_eq!(scan.total_bytes, 8);
+        let report = delete_files(&cat, &scan.files, &cancel);
+        assert_eq!(report.deleted_files, 2);
+        assert_eq!(report.freed_bytes, 8);
+        assert!(dir.exists(), "root itself must survive");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

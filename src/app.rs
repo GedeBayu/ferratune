@@ -29,6 +29,18 @@ const TABS: [&str; 8] = [
 
 type DriveScan = (String, Vec<(std::path::PathBuf, u64)>, (u64, usize));
 
+/// Results from RAM & Service Optimizer worker threads. The PowerShell
+/// calls behind these can take seconds, so they never run on the UI
+/// thread.
+enum RamEvent {
+    Status(String),
+    /// Status message (may be empty) plus a freshly loaded candidate
+    /// list, so the UI always shows the real remaining candidates.
+    Services(String, Result<Vec<ram::ServiceCandidate>, String>),
+    /// Status message (may be empty) plus Memory Compression state.
+    Compression(String, String),
+}
+
 pub struct FerraTuneApp {
     config: Config,
     rx: Receiver<Snapshot>,
@@ -118,6 +130,8 @@ pub struct FerraTuneApp {
     ram_status: String,
     ram_compression: String,
     ram_services_loaded: bool,
+    ram_busy: bool,
+    ram_rx: Option<Receiver<RamEvent>>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -246,6 +260,8 @@ impl FerraTuneApp {
             ram_status: String::new(),
             ram_compression: "Belum diperiksa".to_string(),
             ram_services_loaded: false,
+            ram_busy: false,
+            ram_rx: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -357,6 +373,64 @@ impl FerraTuneApp {
                 self.cleaner_scans.clear();
             }
         }
+        if let Some(rx) = &self.ram_rx {
+            if let Ok(event) = rx.try_recv() {
+                self.ram_busy = false;
+                match event {
+                    RamEvent::Status(msg) => {
+                        self.ram_status = msg;
+                    }
+                    RamEvent::Services(prefix, result) => match result {
+                        Ok(list) => {
+                            self.ram_services_loaded = true;
+                            self.ram_service_checked = list.iter().map(|s| s.auto_safe).collect();
+                            self.ram_status = if prefix.is_empty() {
+                                format!("{} kandidat service pihak ketiga Automatic.", list.len())
+                            } else {
+                                prefix
+                            };
+                            self.ram_services = list;
+                        }
+                        Err(e) => {
+                            // Never claim "clean" when the list failed
+                            // to load.
+                            self.ram_services_loaded = false;
+                            self.ram_status = if prefix.is_empty() {
+                                format!("Gagal memuat service: {e}")
+                            } else {
+                                format!("{prefix} Daftar service gagal dimuat ulang: {e}")
+                            };
+                        }
+                    },
+                    RamEvent::Compression(prefix, value) => {
+                        if !prefix.is_empty() {
+                            self.ram_status = prefix;
+                        }
+                        self.ram_compression = value;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Run a RAM & Service Optimizer job on a worker thread.
+    fn spawn_ram_job<F>(&mut self, job: F)
+    where
+        F: FnOnce() -> RamEvent + Send + 'static,
+    {
+        if self.ram_busy {
+            return;
+        }
+        self.ram_busy = true;
+        self.ram_status = "Memproses…".to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.ram_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("ferratune-ram".into())
+            .spawn(move || {
+                let _ = tx.send(job());
+            })
+            .expect("spawn ram worker");
     }
 
     fn start_update_check(&mut self) {
@@ -1962,7 +2036,10 @@ impl FerraTuneApp {
                     RichText::new("Kandidat service pihak ketiga (Automatic) di luar whitelist:")
                         .color(theme::TEXT_DIM),
                 );
-                if self.ram_services_loaded && self.ram_services.is_empty() {
+                if self.ram_services_loaded
+                    && self.ram_services.is_empty()
+                    && !self.ram_busy
+                {
                     ui.label(
                         RichText::new(
                             "[OK] Bersih! Tidak ada service pihak ketiga Automatic di luar whitelist.",
@@ -1971,35 +2048,44 @@ impl FerraTuneApp {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Bersihkan RAM Penuh").clicked() {
-                        let ok = boost::full_ram_clean();
-                        self.ram_status = if ok {
-                            "Pembersihan RAM penuh selesai.".to_string()
-                        } else {
-                            "Pembersihan RAM penuh gagal; jalankan sebagai administrator.".to_string()
-                        };
-                        crate::config::log_line(&format!("RAM penuh: {}", self.ram_status));
+                    if ui
+                        .add_enabled(!self.ram_busy, egui::Button::new("Bersihkan RAM Penuh"))
+                        .clicked()
+                    {
+                        self.spawn_ram_job(|| {
+                            let ok = boost::full_ram_clean();
+                            let msg = if ok {
+                                "Pembersihan RAM penuh selesai.".to_string()
+                            } else {
+                                "Pembersihan RAM penuh gagal; jalankan sebagai administrator."
+                                    .to_string()
+                            };
+                            crate::config::log_line(&format!("RAM penuh: {msg}"));
+                            RamEvent::Status(msg)
+                        });
                     }
-                    if ui.button("Muat daftar service").clicked() {
-                        match ram::list_candidates() {
-                            Ok(list) => {
-                                self.ram_services_loaded = true;
-                                self.ram_services = list;
-                                self.ram_service_checked = self
-                                    .ram_services
-                                    .iter()
-                                    .map(|s| s.auto_safe)
-                                    .collect();
-                                self.ram_status = format!(
-                                    "{} kandidat service pihak ketiga Automatic.",
-                                    self.ram_services.len()
-                                );
-                            }
-                            Err(e) => self.ram_status = format!("Gagal memuat service: {e}"),
-                        }
+                    if ui
+                        .add_enabled(!self.ram_busy, egui::Button::new("Muat daftar service"))
+                        .clicked()
+                    {
+                        self.spawn_ram_job(|| {
+                            RamEvent::Services(String::new(), ram::list_candidates())
+                        });
                     }
-                    if ui.button("Pulihkan service dari backup").clicked() {
-                        self.ram_status = ram::restore_services();
+                    if ui
+                        .add_enabled(
+                            !self.ram_busy,
+                            egui::Button::new("Pulihkan service dari backup"),
+                        )
+                        .clicked()
+                    {
+                        self.spawn_ram_job(|| {
+                            let msg = ram::restore_services();
+                            RamEvent::Services(msg, ram::list_candidates())
+                        });
+                    }
+                    if self.ram_busy {
+                        ui.spinner();
                     }
                 });
                 ui.horizontal(|ui| {
@@ -2010,14 +2096,23 @@ impl FerraTuneApp {
                         ))
                         .color(theme::TEXT_DIM),
                     );
-                    if ui.button("Periksa").clicked() {
-                        self.ram_compression = ram::memory_compression();
+                    if ui
+                        .add_enabled(!self.ram_busy, egui::Button::new("Periksa"))
+                        .clicked()
+                    {
+                        self.spawn_ram_job(|| {
+                            RamEvent::Compression(String::new(), ram::memory_compression())
+                        });
                     }
                     if self.ram_compression == "Mati"
-                        && ui.button("Aktifkan").clicked()
+                        && ui
+                            .add_enabled(!self.ram_busy, egui::Button::new("Aktifkan"))
+                            .clicked()
                     {
-                        self.ram_status = ram::enable_memory_compression();
-                        self.ram_compression = ram::memory_compression();
+                        self.spawn_ram_job(|| {
+                            let msg = ram::enable_memory_compression();
+                            RamEvent::Compression(msg, ram::memory_compression())
+                        });
                     }
                 });
                 if !self.ram_status.is_empty() {
@@ -2033,7 +2128,10 @@ impl FerraTuneApp {
                                     if let Some(checked) =
                                         self.ram_service_checked.get_mut(idx)
                                     {
-                                        ui.checkbox(checked, "");
+                                        ui.add_enabled(
+                                            !self.ram_busy,
+                                            egui::Checkbox::new(checked, ""),
+                                        );
                                     }
                                     ui.label(
                                         RichText::new(format!(
@@ -2052,7 +2150,13 @@ impl FerraTuneApp {
                                 });
                             }
                         });
-                    if ui.button("Ubah terpilih ke Manual & hentikan").clicked() {
+                    if ui
+                        .add_enabled(
+                            !self.ram_busy,
+                            egui::Button::new("Ubah terpilih ke Manual & hentikan"),
+                        )
+                        .clicked()
+                    {
                         let names: Vec<String> = self
                             .ram_services
                             .iter()
@@ -2063,9 +2167,12 @@ impl FerraTuneApp {
                         if names.is_empty() {
                             self.ram_status = "Tidak ada service terpilih.".to_string();
                         } else {
-                            self.ram_status = ram::apply_manual(&names);
-                            self.ram_services.clear();
-                            self.ram_service_checked.clear();
+                            // Apply, then reload the real remaining
+                            // candidates instead of assuming success.
+                            self.spawn_ram_job(move || {
+                                let msg = ram::apply_manual(&names);
+                                RamEvent::Services(msg, ram::list_candidates())
+                            });
                         }
                     }
                 }

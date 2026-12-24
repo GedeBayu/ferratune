@@ -206,7 +206,65 @@ fn backup_path() -> std::path::PathBuf {
     base.join("FerraTune").join("service-backup.json")
 }
 
+fn load_backup() -> Vec<String> {
+    std::fs::read_to_string(backup_path())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// Persist the backup list. An empty list removes the backup file.
+fn save_backup(names: &[String]) -> Result<(), String> {
+    let path = backup_path();
+    if names.is_empty() {
+        return match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        };
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(names).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+/// Existing backup plus new names, without duplicates, order preserved.
+fn merged_backup(existing: &[String], names: &[String]) -> Vec<String> {
+    let mut out = existing.to_vec();
+    for name in names {
+        if !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
+/// Backup entries that still need restoring after a restore attempt:
+/// everything except the services that were successfully restored.
+fn remaining_backup(names: &[String], restored: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .filter(|n| !restored.contains(n))
+        .cloned()
+        .collect()
+}
+
 pub fn apply_manual(names: &[String]) -> String {
+    if names.is_empty() {
+        return "Tidak ada service terpilih.".to_string();
+    }
+    // Backup first, before changing anything: if the backup cannot be
+    // written, no service is touched, so every change stays reversible
+    // even if the app dies mid-way.
+    let existing = load_backup();
+    if let Err(e) = save_backup(&merged_backup(&existing, names)) {
+        crate::config::log_line(&format!(
+            "Service optimizer: backup gagal ditulis ({e}); tidak ada service diubah."
+        ));
+        return format!("Backup service gagal ditulis ({e}); tidak ada service yang diubah.");
+    }
     let mut changed: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     for name in names {
@@ -220,65 +278,77 @@ pub fn apply_manual(names: &[String]) -> String {
             Err(e) => notes.push(format!("{name} dilewati: {e}")),
         }
     }
-    if !changed.is_empty() {
-        let path = backup_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let mut existing: Vec<String> = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
-        for name in &changed {
-            if !existing.contains(name) {
-                existing.push(name.clone());
-            }
-        }
-        let _ = std::fs::write(
-            &path,
-            serde_json::to_string_pretty(&existing).unwrap_or_default(),
-        );
+    // Prune the pre-written backup down to what actually changed (plus
+    // whatever was already backed up before). If this write fails, the
+    // broader pre-change backup stays, which is still safe to restore.
+    let mut backup_note = String::new();
+    if let Err(e) = save_backup(&merged_backup(&existing, &changed)) {
+        backup_note = format!(" Backup akhir gagal diperbarui ({e}); backup awal tetap ada.");
     }
     crate::config::log_line(&format!(
-        "Service optimizer: {} diubah ke Manual. {}",
+        "Service optimizer: {} diubah ke Manual. {}{}",
         changed.len(),
-        notes.join("; ")
+        notes.join("; "),
+        backup_note
     ));
     format!(
-        "{} service diubah ke Manual.{}",
+        "{} service diubah ke Manual.{}{}",
         changed.len(),
         if notes.is_empty() {
             String::new()
         } else {
             format!(" {}", notes.join("; "))
-        }
+        },
+        backup_note
     )
 }
 
 pub fn restore_services() -> String {
-    let path = backup_path();
-    let names: Vec<String> = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let names = load_backup();
     if names.is_empty() {
         return "Belum ada backup service.".to_string();
     }
-    let mut restored = 0usize;
+    let mut restored: Vec<String> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
     for name in &names {
         let script = format!(
             "Set-Service -Name '{}' -StartupType Automatic -ErrorAction Stop",
             name.replace('\'', "''")
         );
-        if run_ps(&script).is_ok() {
-            restored += 1;
+        match run_ps(&script) {
+            Ok(_) => restored.push(name.clone()),
+            Err(e) => failed.push(format!("{name} ({e})")),
         }
     }
-    let _ = std::fs::remove_file(&path);
+    // Keep the backup for everything that did not restore; only a full
+    // success clears it.
+    let remaining = remaining_backup(&names, &restored);
+    let mut backup_note = String::new();
+    if let Err(e) = save_backup(&remaining) {
+        backup_note = format!(" Backup gagal diperbarui ({e}).");
+    }
     crate::config::log_line(&format!(
-        "Service optimizer: {restored} service dipulihkan ke Automatic."
+        "Service optimizer: {} service dipulihkan ke Automatic, {} gagal. {}{}",
+        restored.len(),
+        failed.len(),
+        failed.join("; "),
+        backup_note
     ));
-    format!("{restored} service dipulihkan ke Automatic.")
+    if failed.is_empty() {
+        format!(
+            "{} service dipulihkan ke Automatic.{}",
+            restored.len(),
+            backup_note
+        )
+    } else {
+        format!(
+            "{} service dipulihkan ke Automatic, {} gagal: {}. Backup dipertahankan untuk yang gagal.{}",
+            restored.len(),
+            failed.len(),
+            failed.join("; "),
+            backup_note
+        )
+    }
 }
 
 pub fn memory_compression() -> String {
@@ -296,5 +366,44 @@ pub fn enable_memory_compression() -> String {
     match run_ps("Enable-MMAgent -MemoryCompression -ErrorAction Stop") {
         Ok(_) => "Memory Compression diaktifkan.".to_string(),
         Err(e) => format!("Gagal mengaktifkan (perlu administrator): {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn backup_merge_dedupes_and_keeps_order() {
+        let existing = names(&["AlphaSvc", "BetaSvc"]);
+        let planned = names(&["BetaSvc", "GammaSvc"]);
+        assert_eq!(
+            merged_backup(&existing, &planned),
+            names(&["AlphaSvc", "BetaSvc", "GammaSvc"])
+        );
+        // Pruning after apply keeps prior backup plus actual changes.
+        assert_eq!(
+            merged_backup(&existing, &names(&["GammaSvc"])),
+            names(&["AlphaSvc", "BetaSvc", "GammaSvc"])
+        );
+        assert_eq!(merged_backup(&[], &[]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn restore_keeps_backup_for_failures() {
+        let backup = names(&["AlphaSvc", "BetaSvc", "GammaSvc"]);
+        // Partial restore: only the restored name leaves the backup.
+        assert_eq!(
+            remaining_backup(&backup, &names(&["BetaSvc"])),
+            names(&["AlphaSvc", "GammaSvc"])
+        );
+        // Nothing restored: backup stays whole.
+        assert_eq!(remaining_backup(&backup, &[]), backup);
+        // Full restore: backup clears.
+        assert_eq!(remaining_backup(&backup, &backup), Vec::<String>::new());
     }
 }

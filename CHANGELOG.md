@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 37: tab KeyRemapper (mapping sederhana/kombinasi,
+  Copilot TAP latch, auto-pause Valorant).
 - Milestone 36: Bind to master menjaga selisih volume aplikasi
   terhadap master.
 - Milestone 35: Bind to master menjaga rasio volume aplikasi

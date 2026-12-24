@@ -96,6 +96,21 @@ impl VoiceMixer {
             inner.snapshot.output_volume = win::endpoint_volume(false, None);
             inner.snapshot.input_volume = win::endpoint_volume(true, None);
             let master = inner.snapshot.output_volume;
+            if let Some(prev) = inner.last_master {
+                if prev.abs_diff(master) >= 1 {
+                    let bound = inner.bound_apps.clone();
+                    for app in win::app_volumes() {
+                        if let Some(offset) = bound.get(&app.name) {
+                            let target = (master as f32 + offset).clamp(0.0, 100.0);
+                            win::set_app_volume_f32(app.pid, target / 100.0);
+                            let name = &app.name;
+                            crate::config::log_line(&format!(
+                            "VoiceMixer bind: {name} -> {target:.1}% (master {master}%, selisih {offset:.1})"
+                        ));
+                        }
+                    }
+                }
+            }
             inner.last_master = Some(master);
             let bound = inner.bound_apps.clone();
             inner.snapshot.apps = win::app_volumes()
@@ -205,7 +220,7 @@ impl VoiceMixer {
                         .map(|app| app.name)
                         .collect();
                     for name in names {
-                        inner.bound_apps.insert(name, volume as f32 / master as f32);
+                        inner.bound_apps.insert(name, volume as f32 - master as f32);
                     }
                     save_bound(&inner.bound_apps);
                 }

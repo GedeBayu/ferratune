@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// Version of this build. Bump together with each GitHub Release tag
 /// (see docs/RELEASING.md).
-pub const CURRENT_VERSION: &str = "0.1.0-milestone.39";
+pub const CURRENT_VERSION: &str = "0.1.0-milestone.41";
 
 const RELEASES_API: &str = "https://api.github.com/repos/GedeBayu/ferratune/releases?per_page=10";
 
@@ -46,7 +46,7 @@ impl Release {
     }
 }
 
-/// Compare "0.1.0-milestone.39" style versions: numeric core first, a
+/// Compare "0.1.0-milestone.41" style versions: numeric core first, a
 /// plain release beats a prerelease of the same core, prerelease
 /// segments compare numerically where possible.
 pub fn compare_versions(a: &str, b: &str) -> Ordering {
@@ -110,6 +110,53 @@ fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
 
 /// Newest release newer than this build, if any.
 pub fn check_for_update() -> Result<Option<Release>, String> {
+    match check_via_api() {
+        Ok(found) => Ok(found),
+        Err(_) => check_via_atom(),
+    }
+}
+
+fn check_via_atom() -> Result<Option<Release>, String> {
+    // The releases Atom feed is not subject to the unauthenticated
+    // API rate limit (60/hour) that milestone testing easily hits.
+    let bytes = download("https://github.com/GedeBayu/ferratune/releases.atom")?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut newest: Option<Release> = None;
+    for part in text.split("/releases/tag/").skip(1) {
+        let tag: String = part
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+            .collect();
+        if tag.is_empty() {
+            continue;
+        }
+        let base = format!("https://github.com/GedeBayu/ferratune/releases/download/{tag}");
+        let release = Release {
+            name: format!("FerraTune {tag}"),
+            body: None,
+            assets: vec![
+                Asset {
+                    name: "FerraTune.exe".to_string(),
+                    browser_download_url: format!("{base}/FerraTune.exe"),
+                },
+                Asset {
+                    name: "FerraTune.exe.sha256".to_string(),
+                    browser_download_url: format!("{base}/FerraTune.exe.sha256"),
+                },
+            ],
+            tag_name: tag,
+        };
+        if newest
+            .as_ref()
+            .is_none_or(|n| compare_versions(release.version(), n.version()) == Ordering::Greater)
+        {
+            newest = Some(release);
+        }
+    }
+    Ok(newest.filter(|r| compare_versions(r.version(), CURRENT_VERSION) == Ordering::Greater))
+}
+
+fn check_via_api() -> Result<Option<Release>, String> {
     let bytes = download(RELEASES_API)?;
     let releases: Vec<Release> = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let newest = releases
@@ -184,16 +231,16 @@ mod tests {
             Ordering::Greater
         );
         assert_eq!(
-            compare_versions("0.1.0-milestone.39", "0.1.0-milestone.2"),
+            compare_versions("0.1.0-milestone.41", "0.1.0-milestone.2"),
             Ordering::Greater
         );
         assert_eq!(
-            compare_versions("0.1.0", "0.1.0-milestone.39"),
+            compare_versions("0.1.0", "0.1.0-milestone.41"),
             Ordering::Greater
         );
         assert_eq!(compare_versions("v0.2.0", "0.1.9"), Ordering::Greater);
         assert_eq!(
-            compare_versions("0.1.0-milestone.39", "0.1.0-milestone.39"),
+            compare_versions("0.1.0-milestone.41", "0.1.0-milestone.41"),
             Ordering::Equal
         );
     }

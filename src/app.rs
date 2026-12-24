@@ -105,6 +105,11 @@ pub struct FerraTuneApp {
     remap_combo_from: String,
     remap_combo_to: String,
     remap_capture: Option<&'static str>,
+    remap_log_live: bool,
+    remap_mod_win: bool,
+    remap_mod_ctrl: bool,
+    remap_mod_alt: bool,
+    remap_mod_shift: bool,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -221,6 +226,11 @@ impl FerraTuneApp {
             remap_combo_from: String::new(),
             remap_combo_to: String::new(),
             remap_capture: None,
+            remap_log_live: false,
+            remap_mod_win: false,
+            remap_mod_ctrl: false,
+            remap_mod_alt: false,
+            remap_mod_shift: false,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -2774,74 +2784,151 @@ impl FerraTuneApp {
         };
         ui.label(
             RichText::new(format!(
-                "{status} • Valorant: {}",
+                "{status} - Valorant: {}",
                 if game { "AKTIF" } else { "Standby" }
             ))
             .color(theme::ACCENT),
         );
+        if let Some(target) = self.remap_capture {
+            ui.label(
+                RichText::new("Tekan tombol/kombinasi sekarang... (Esc untuk batal)")
+                    .color(theme::ACCENT),
+            );
+            let captured = ui.input(|i| {
+                for event in &i.events {
+                    if let egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } = event
+                    {
+                        if *key == egui::Key::Escape {
+                            return Some(String::new());
+                        }
+                        let mut parts: Vec<String> = Vec::new();
+                        if modifiers.ctrl {
+                            parts.push("Ctrl".to_string());
+                        }
+                        if modifiers.alt {
+                            parts.push("Alt".to_string());
+                        }
+                        if modifiers.shift {
+                            parts.push("Shift".to_string());
+                        }
+                        if modifiers.command {
+                            parts.push("Win".to_string());
+                        }
+                        let name = format!("{key:?}");
+                        if !matches!(
+                            name.as_str(),
+                            "ControlLeft"
+                                | "ControlRight"
+                                | "ShiftLeft"
+                                | "ShiftRight"
+                                | "AltLeft"
+                                | "AltRight"
+                        ) {
+                            parts.push(name);
+                        }
+                        return Some(parts.join("+"));
+                    }
+                }
+                None
+            });
+            if let Some(value) = captured {
+                if !value.is_empty() {
+                    match target {
+                        "simple_from" => self.remap_simple_from = value,
+                        "simple_to" => self.remap_simple_to = value,
+                        "combo_from" => self.remap_combo_from = value,
+                        _ => self.remap_combo_to = value,
+                    }
+                }
+                self.remap_capture = None;
+            }
+        }
         let mut changed = false;
-        ui.horizontal(|ui| {
-            changed |= ui
-                .checkbox(&mut self.remap.enabled, "Aktifkan KeyRemapper")
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.remap.copilot_to_ctrl,
-                    "Tombol Copilot \u{2192} Right Ctrl (Mode TAP Latch)",
-                )
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.remap.auto_pause_valorant,
-                    "Auto-Pause saat Valorant Aktif",
-                )
-                .changed();
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                changed |= ui
+                    .checkbox(&mut self.remap.enabled, "Aktifkan Remapper")
+                    .changed();
+                changed |= ui
+                    .checkbox(
+                        &mut self.remap.copilot_to_ctrl,
+                        "Tombol Copilot ke Right Ctrl (Mode TAP Latch)",
+                    )
+                    .changed();
+                changed |= ui
+                    .checkbox(
+                        &mut self.remap.auto_pause_valorant,
+                        "Auto-Pause saat Valorant Aktif",
+                    )
+                    .changed();
+            });
+            ui.label(
+                RichText::new("Copilot pada laptop ini mendukung mode TAP: tekan & lepas Copilot lalu tekan huruf (mis. P/C/V = Ctrl+P/C/V). Untuk Ctrl+Shift gunakan Shift kanan.")
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
         });
-        ui.label(
-            RichText::new("Copilot mode TAP: tekan & lepas Copilot lalu tekan huruf (mis. P/C/V = Ctrl+P/C/V). Untuk Ctrl+Shift gunakan Shift kanan.")
-                .small()
-                .color(theme::TEXT_DIM),
-        );
         ui.add_space(8.0);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            theme::glass_card().show(ui, |ui| {
+        ui.columns(2, |cols| {
+            // Mapping sederhana
+            theme::glass_card().show(&mut cols[0], |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
-                    RichText::new("Mapping Sederhana (1 Tombol \u{2192} 1 Tombol)")
+                    RichText::new("MAPPING SEDERHANA (1 TOMBOL KE 1 TOMBOL)")
                         .strong()
                         .color(theme::TEXT),
                 );
                 if self.remap.simple_mappings.is_empty() {
-                    ui.label(RichText::new("Belum ada mapping sederhana.").color(theme::TEXT_DIM));
+                    ui.label(
+                        RichText::new("Belum ada mapping sederhana.")
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
                 }
                 let mut remove: Option<usize> = None;
-                for (i, m) in self.remap.simple_mappings.iter_mut().enumerate() {
+                for (idx, mapping) in self.remap.simple_mappings.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        changed |= ui.checkbox(&mut m.enabled, "").changed();
+                        changed |= ui.checkbox(&mut mapping.enabled, "").changed();
                         ui.label(
-                            RichText::new(format!("{} \u{2192} {}", m.from, m.to))
-                                .color(theme::TEXT),
+                            RichText::new(format!(
+                                "{} ke {}",
+                                mapping.from.to_uppercase(),
+                                mapping.to.to_uppercase()
+                            ))
+                            .color(theme::TEXT),
                         );
                         if ui.button("Hapus").clicked() {
-                            remove = Some(i);
+                            remove = Some(idx);
                         }
                     });
                 }
-                if let Some(i) = remove {
-                    self.remap.simple_mappings.remove(i);
+                if let Some(idx) = remove {
+                    self.remap.simple_mappings.remove(idx);
                     changed = true;
                 }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Dari").color(theme::TEXT));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_simple_from)
-                            .desired_width(120.0),
+                            .hint_text("Asal (mis. CAPSLOCK)")
+                            .desired_width(170.0),
                     );
-                    ui.label(RichText::new("Ke").color(theme::TEXT));
+                    if ui.button("Tekan...").clicked() {
+                        self.remap_capture = Some("simple_from");
+                    }
+                });
+                ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.remap_simple_to).desired_width(120.0),
+                        egui::TextEdit::singleline(&mut self.remap_simple_to)
+                            .hint_text("Tujuan (mis. LCTRL)")
+                            .desired_width(170.0),
                     );
-                    if ui.button("Tangkap").clicked() {
+                    if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("simple_to");
                     }
                     if ui.button("Tambah").clicked()
@@ -2859,64 +2946,134 @@ impl FerraTuneApp {
                     }
                 });
             });
-            ui.add_space(8.0);
-            theme::glass_card().show(ui, |ui| {
+            // Mapping kombinasi
+            theme::glass_card().show(&mut cols[1], |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
-                    RichText::new("Mapping Kombinasi (1 Tombol \u{2192} Kombinasi)")
+                    RichText::new("MAPPING KOMBINASI (1 TOMBOL KE KOMBINASI)")
                         .strong()
                         .color(theme::TEXT),
                 );
                 if self.remap.combo_mappings.is_empty() {
-                    ui.label(RichText::new("Belum ada mapping kombinasi.").color(theme::TEXT_DIM));
+                    ui.label(
+                        RichText::new("Belum ada mapping kombinasi.")
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
                 }
                 let mut remove: Option<usize> = None;
-                for (i, m) in self.remap.combo_mappings.iter_mut().enumerate() {
+                for (idx, mapping) in self.remap.combo_mappings.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        changed |= ui.checkbox(&mut m.enabled, "").changed();
+                        changed |= ui.checkbox(&mut mapping.enabled, "").changed();
                         ui.label(
-                            RichText::new(format!("{} \u{2192} {}", m.from, m.to))
-                                .color(theme::TEXT),
+                            RichText::new(format!(
+                                "{} ke {}",
+                                mapping.from.to_uppercase(),
+                                mapping.to.to_uppercase()
+                            ))
+                            .color(theme::TEXT),
                         );
                         if ui.button("Hapus").clicked() {
-                            remove = Some(i);
+                            remove = Some(idx);
                         }
                     });
                 }
-                if let Some(i) = remove {
-                    self.remap.combo_mappings.remove(i);
+                if let Some(idx) = remove {
+                    self.remap.combo_mappings.remove(idx);
                     changed = true;
                 }
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Dari").color(theme::TEXT));
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.remap_combo_from).desired_width(120.0),
+                        egui::TextEdit::singleline(&mut self.remap_combo_from)
+                            .hint_text("Tombol Asal (mis. GRAVE)")
+                            .desired_width(200.0),
                     );
-                    if ui.button("Tangkap").clicked() {
+                    if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_from");
                     }
-                    ui.label(RichText::new("Ke (mis. Ctrl+Shift+P)").color(theme::TEXT));
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.remap_mod_win, "Win");
+                    ui.checkbox(&mut self.remap_mod_ctrl, "Ctrl");
+                    ui.checkbox(&mut self.remap_mod_alt, "Alt");
+                    ui.checkbox(&mut self.remap_mod_shift, "Shift");
+                });
+                ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.remap_combo_to).desired_width(160.0),
+                        egui::TextEdit::singleline(&mut self.remap_combo_to)
+                            .hint_text("Tombol Utama (mis. S / PERIOD)")
+                            .desired_width(200.0),
                     );
-                    if ui.button("Tangkap kombinasi").clicked() {
+                    if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_to");
                     }
                     if ui.button("Tambah").clicked()
                         && keyremapper::parse_vk(&self.remap_combo_from).is_some()
-                        && !self.remap_combo_to.trim().is_empty()
+                        && keyremapper::parse_vk(&self.remap_combo_to).is_some()
                     {
+                        let mut parts: Vec<&str> = Vec::new();
+                        if self.remap_mod_win {
+                            parts.push("LWIN");
+                        }
+                        if self.remap_mod_ctrl {
+                            parts.push("LCTRL");
+                        }
+                        if self.remap_mod_alt {
+                            parts.push("LALT");
+                        }
+                        if self.remap_mod_shift {
+                            parts.push("LSHIFT");
+                        }
+                        let main = self.remap_combo_to.trim().to_uppercase();
+                        let to = if parts.is_empty() {
+                            main
+                        } else {
+                            format!("{}+{}", parts.join("+"), main)
+                        };
                         self.remap.combo_mappings.push(KeyMapping {
                             from: self.remap_combo_from.trim().to_string(),
-                            to: self.remap_combo_to.trim().to_string(),
+                            to,
                             enabled: true,
                         });
                         self.remap_combo_from.clear();
                         self.remap_combo_to.clear();
+                        self.remap_mod_win = false;
+                        self.remap_mod_ctrl = false;
+                        self.remap_mod_alt = false;
+                        self.remap_mod_shift = false;
                         changed = true;
                     }
                 });
             });
+        });
+        ui.add_space(8.0);
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if ui
+                .button(if self.remap_log_live {
+                    "Log Diagnostik (Klik untuk buka/tutup) - live"
+                } else {
+                    "Log Diagnostik (Klik untuk buka/tutup)"
+                })
+                .clicked()
+            {
+                self.remap_log_live = !self.remap_log_live;
+            }
+            if self.remap_log_live {
+                let text = crate::config::read_log();
+                egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .stick_to_bottom(true)
+                    .id_salt("remap_log_live_scroll")
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(&text)
+                                .monospace()
+                                .small()
+                                .color(theme::TEXT_DIM),
+                        );
+                    });
+            }
         });
         if changed {
             keyremapper::apply_profile(&self.remap);

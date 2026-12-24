@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (milestone 46, 2026-12-25)
+## Status terakhir (milestone 47, 2026-12-25)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -56,9 +56,10 @@ kena batas 403).
   auto-pause bekerja; mapping di dalam jendela FerraTune sendiri belum
   berfungsi dan DILEWATI atas keputusan pemilik (2026-12-25). Jangan
   menghabiskan putaran tes pemilik untuk ini tanpa persetujuan baru.
-- RAM & Service Optimizer (milestone 46, dari ram_optimizer pemilik):
+- RAM & Service Optimizer (milestone 46-47, dari ram_optimizer pemilik):
   RAM penuh, service pihak ketiga Automatic ke Manual dengan
-  backup/restore, Memory Compression. Menunggu uji pemilik.
+  backup/restore, Memory Compression, info RAM saat ini dan pesan
+  Bersih seperti versi PowerShell. Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 43: kolom KeyRemapper lebih ringkas agar tidak
+  terpotong saat jendela tidak fullscreen.
 - Milestone 42: keyboard visual KeyRemapper, validasi mapping
   dengan pesan error di UI dan log.
 - Milestone 41: layout KeyRemapper dua kolom seperti aslinya

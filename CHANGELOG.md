@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 39: log diagnostik live di semua tab; Bind hanya
+  diterapkan saat slider master digeser.
 - Milestone 38: tombol Tangkap untuk mengisi mapping KeyRemapper
   dengan menekan tombol/kombinasi langsung.
 - Milestone 37: tab KeyRemapper (mapping sederhana/kombinasi,

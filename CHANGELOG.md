@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 46: RAM & Service Optimizer di tab Valorant Boost
+  (RAM penuh, service pihak ketiga ke Manual + restore,
+  Memory Compression).
 - Milestone 45: kombinasi KeyRemapper dikirim dengan jeda
   singkat dan tercatat di log saat terpicu.
 - Milestone 44: Bind to master kembali diterapkan saat master

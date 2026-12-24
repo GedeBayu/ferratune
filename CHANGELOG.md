@@ -8,6 +8,7 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 47: info RAM & Service lebih jelas seperti versi PowerShell.
 - Milestone 46: RAM & Service Optimizer di tab Valorant Boost
   (RAM penuh, service pihak ketiga ke Manual + restore,
   Memory Compression).

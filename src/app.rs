@@ -110,6 +110,8 @@ pub struct FerraTuneApp {
     remap_mod_ctrl: bool,
     remap_mod_alt: bool,
     remap_mod_shift: bool,
+    remap_error: String,
+    remap_keyboard_target: Option<&'static str>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -231,6 +233,8 @@ impl FerraTuneApp {
             remap_mod_ctrl: false,
             remap_mod_alt: false,
             remap_mod_shift: false,
+            remap_error: String::new(),
+            remap_keyboard_target: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -2789,6 +2793,9 @@ impl FerraTuneApp {
             ))
             .color(theme::ACCENT),
         );
+        if !self.remap_error.is_empty() {
+            ui.label(RichText::new(&self.remap_error).color(theme::ACCENT));
+        }
         if let Some(target) = self.remap_capture {
             ui.label(
                 RichText::new("Tekan tombol/kombinasi sekarang... (Esc untuk batal)")
@@ -2921,6 +2928,9 @@ impl FerraTuneApp {
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("simple_from");
                     }
+                    if ui.button("Keyboard").clicked() {
+                        self.remap_keyboard_target = Some("simple_from");
+                    }
                 });
                 ui.horizontal(|ui| {
                     ui.add(
@@ -2931,10 +2941,23 @@ impl FerraTuneApp {
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("simple_to");
                     }
-                    if ui.button("Tambah").clicked()
-                        && keyremapper::parse_vk(&self.remap_simple_from).is_some()
-                        && keyremapper::parse_vk(&self.remap_simple_to).is_some()
-                    {
+                    if ui.button("Keyboard").clicked() {
+                        self.remap_keyboard_target = Some("simple_to");
+                    }
+                    if ui.button("Tambah").clicked() {
+                        if keyremapper::parse_vk(&self.remap_simple_from).is_none()
+                            || keyremapper::parse_vk(&self.remap_simple_to).is_none()
+                        {
+                            self.remap_error = format!(
+                                "Mapping sederhana tidak valid: asal '{}' tujuan '{}'.",
+                                self.remap_simple_from, self.remap_simple_to
+                            );
+                            crate::config::log_line(&format!(
+                                "KeyRemapper error: {}",
+                                self.remap_error
+                            ));
+                        } else {
+                            self.remap_error.clear();
                         self.remap.simple_mappings.push(KeyMapping {
                             from: self.remap_simple_from.trim().to_string(),
                             to: self.remap_simple_to.trim().to_string(),
@@ -2943,6 +2966,7 @@ impl FerraTuneApp {
                         self.remap_simple_from.clear();
                         self.remap_simple_to.clear();
                         changed = true;
+                        }
                     }
                 });
             });
@@ -2991,6 +3015,9 @@ impl FerraTuneApp {
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_from");
                     }
+                    if ui.button("Keyboard").clicked() {
+                        self.remap_keyboard_target = Some("combo_from");
+                    }
                 });
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.remap_mod_win, "Win");
@@ -3007,10 +3034,29 @@ impl FerraTuneApp {
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_to");
                     }
-                    if ui.button("Tambah").clicked()
-                        && keyremapper::parse_vk(&self.remap_combo_from).is_some()
-                        && keyremapper::parse_vk(&self.remap_combo_to).is_some()
-                    {
+                    if ui.button("Keyboard").clicked() {
+                        self.remap_keyboard_target = Some("combo_to");
+                    }
+                    if ui.button("Tambah").clicked() {
+                        let main_raw = self.remap_combo_to.trim().to_string();
+                        let main_ok = if main_raw.contains('+') {
+                            main_raw
+                                .split('+')
+                                .all(|p| keyremapper::parse_vk(p).is_some())
+                        } else {
+                            keyremapper::parse_vk(&main_raw).is_some()
+                        };
+                        if keyremapper::parse_vk(&self.remap_combo_from).is_none() || !main_ok {
+                            self.remap_error = format!(
+                                "Mapping kombinasi tidak valid: asal '{}' utama '{}'. Gunakan nama tombol seperti GRAVE, S, PERIOD.",
+                                self.remap_combo_from, self.remap_combo_to
+                            );
+                            crate::config::log_line(&format!(
+                                "KeyRemapper error: {}",
+                                self.remap_error
+                            ));
+                        } else {
+                            self.remap_error.clear();
                         let mut parts: Vec<&str> = Vec::new();
                         if self.remap_mod_win {
                             parts.push("LWIN");
@@ -3025,7 +3071,7 @@ impl FerraTuneApp {
                             parts.push("LSHIFT");
                         }
                         let main = self.remap_combo_to.trim().to_uppercase();
-                        let to = if parts.is_empty() {
+                        let to = if main.contains('+') || parts.is_empty() {
                             main
                         } else {
                             format!("{}+{}", parts.join("+"), main)
@@ -3042,10 +3088,144 @@ impl FerraTuneApp {
                         self.remap_mod_alt = false;
                         self.remap_mod_shift = false;
                         changed = true;
+                        }
                     }
                 });
             });
         });
+        if let Some(target) = self.remap_keyboard_target {
+            let mut open = true;
+            let mut picked: Option<String> = None;
+            egui::Window::new("Pilih Tombol dari Keyboard Visual")
+                .open(&mut open)
+                .collapsible(false)
+                .show(ui.ctx(), |ui| {
+                    let rows: Vec<Vec<&str>> = vec![
+                        vec![
+                            "ESC",
+                            "F1",
+                            "F2",
+                            "F3",
+                            "F4",
+                            "F5",
+                            "F6",
+                            "F7",
+                            "F8",
+                            "F9",
+                            "F10",
+                            "F11",
+                            "F12",
+                            "PRINTSCREEN",
+                            "SCROLLLOCK",
+                            "PAUSE",
+                        ],
+                        vec![
+                            "GRAVE",
+                            "1",
+                            "2",
+                            "3",
+                            "4",
+                            "5",
+                            "6",
+                            "7",
+                            "8",
+                            "9",
+                            "0",
+                            "OEMMINUS",
+                            "OEMPLUS",
+                            "BACKSPACE",
+                            "INSERT",
+                            "HOME",
+                            "PAGEUP",
+                            "NUMLOCK",
+                            "NUMPAD_DIVIDE",
+                            "NUMPAD_MULTIPLY",
+                            "NUMPAD_SUBTRACT",
+                        ],
+                        vec![
+                            "TAB",
+                            "Q",
+                            "W",
+                            "E",
+                            "R",
+                            "T",
+                            "Y",
+                            "U",
+                            "I",
+                            "O",
+                            "P",
+                            "OEM4",
+                            "OEM6",
+                            "OEM5",
+                            "DELETE",
+                            "END",
+                            "PAGEDOWN",
+                            "NUMPAD7",
+                            "NUMPAD8",
+                            "NUMPAD9",
+                            "NUMPAD_ADD",
+                        ],
+                        vec![
+                            "CAPSLOCK", "A", "S", "D", "F", "G", "H", "J", "K", "L", "OEM1",
+                            "OEM7", "ENTER", "NUMPAD4", "NUMPAD5", "NUMPAD6",
+                        ],
+                        vec![
+                            "LSHIFT",
+                            "Z",
+                            "X",
+                            "C",
+                            "V",
+                            "B",
+                            "N",
+                            "M",
+                            "COMMA",
+                            "PERIOD",
+                            "OEM2",
+                            "RSHIFT",
+                            "UP",
+                            "NUMPAD1",
+                            "NUMPAD2",
+                            "NUMPAD3",
+                            "NUMPAD_ENTER",
+                        ],
+                        vec![
+                            "LCTRL",
+                            "LWIN",
+                            "LALT",
+                            "SPACE",
+                            "RALT",
+                            "RWIN",
+                            "APPS",
+                            "RCTRL",
+                            "LEFT",
+                            "DOWN",
+                            "RIGHT",
+                            "NUMPAD0",
+                            "NUMPAD_DECIMAL",
+                        ],
+                    ];
+                    for row in rows {
+                        ui.horizontal_wrapped(|ui| {
+                            for key in row {
+                                if ui.button(key).clicked() {
+                                    picked = Some(key.to_string());
+                                }
+                            }
+                        });
+                    }
+                });
+            if let Some(key) = picked {
+                match target {
+                    "simple_from" => self.remap_simple_from = key,
+                    "simple_to" => self.remap_simple_to = key,
+                    "combo_from" => self.remap_combo_from = key,
+                    _ => self.remap_combo_to = key,
+                }
+                self.remap_keyboard_target = None;
+            } else if !open {
+                self.remap_keyboard_target = None;
+            }
+        }
         ui.add_space(8.0);
         theme::glass_card().show(ui, |ui| {
             ui.set_width(ui.available_width());

@@ -117,6 +117,7 @@ pub struct FerraTuneApp {
     ram_service_checked: Vec<bool>,
     ram_status: String,
     ram_compression: String,
+    ram_services_loaded: bool,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -244,6 +245,7 @@ impl FerraTuneApp {
             ram_service_checked: Vec::new(),
             ram_status: String::new(),
             ram_compression: "Belum diperiksa".to_string(),
+            ram_services_loaded: false,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -1927,6 +1929,47 @@ impl FerraTuneApp {
                         .strong()
                         .color(theme::TEXT),
                 );
+                if let Some(snap) = &self.snap {
+                    let pct = if snap.mem_total > 0 {
+                        snap.mem_used as f64 * 100.0 / snap.mem_total as f64
+                    } else {
+                        0.0
+                    };
+                    ui.label(
+                        RichText::new(format!(
+                            "RAM Saat Ini: {} / {} ({:.1}%) | Tersedia: {}",
+                            fmt_bytes(snap.mem_used),
+                            fmt_bytes(snap.mem_total),
+                            pct,
+                            fmt_bytes(snap.mem_available)
+                        ))
+                        .color(theme::ACCENT),
+                    );
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "[{}] Memory Compression: {}",
+                        if self.ram_compression == "Aktif" {
+                            "OK"
+                        } else {
+                            ".."
+                        },
+                        self.ram_compression
+                    ))
+                    .color(theme::TEXT_DIM),
+                );
+                ui.label(
+                    RichText::new("Kandidat service pihak ketiga (Automatic) di luar whitelist:")
+                        .color(theme::TEXT_DIM),
+                );
+                if self.ram_services_loaded && self.ram_services.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "[OK] Bersih! Tidak ada service pihak ketiga Automatic di luar whitelist.",
+                        )
+                        .color(theme::ACCENT),
+                    );
+                }
                 ui.horizontal(|ui| {
                     if ui.button("Bersihkan RAM Penuh").clicked() {
                         let ok = boost::full_ram_clean();
@@ -1940,6 +1983,7 @@ impl FerraTuneApp {
                     if ui.button("Muat daftar service").clicked() {
                         match ram::list_candidates() {
                             Ok(list) => {
+                                self.ram_services_loaded = true;
                                 self.ram_services = list;
                                 self.ram_service_checked = self
                                     .ram_services
@@ -2008,7 +2052,7 @@ impl FerraTuneApp {
                                 });
                             }
                         });
-                    if ui.button("Ubah terpilih ke Manual").clicked() {
+                    if ui.button("Ubah terpilih ke Manual & hentikan").clicked() {
                         let names: Vec<String> = self
                             .ram_services
                             .iter()

@@ -8,6 +8,13 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 48: perbaikan keamanan RAM & Service Optimizer dari
+  review Alpha — backup service ditulis sebelum perubahan pertama
+  (gagal menulis = tidak ada yang diubah), restore hanya menghapus
+  backup untuk service yang berhasil dipulihkan dan menyebut yang
+  gagal, tombol RAM/service berjalan di worker thread (jendela tidak
+  membeku) dengan daftar kandidat dimuat ulang sesudah apply/restore
+  supaya label Bersih selalu jujur.
 - Milestone 47: info RAM & Service lebih jelas seperti versi PowerShell.
 - Milestone 46: RAM & Service Optimizer di tab Valorant Boost
   (RAM penuh, service pihak ketiga ke Manual + restore,

@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (milestone 47, 2026-12-25)
+## Status terakhir (milestone 48, 2026-12-25)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -59,7 +59,11 @@ kena batas 403).
 - RAM & Service Optimizer (milestone 46-47, dari ram_optimizer pemilik):
   RAM penuh, service pihak ketiga Automatic ke Manual dengan
   backup/restore, Memory Compression, info RAM saat ini dan pesan
-  Bersih seperti versi PowerShell. Menunggu uji pemilik.
+  Bersih seperti versi PowerShell. Milestone 48 (perbaikan dari
+  review Alpha, 2026-12-25): backup ditulis sebelum perubahan
+  pertama dan restore mempertahankan backup untuk service yang
+  gagal dipulihkan; tombol RAM/service di worker thread dengan
+  daftar dimuat ulang sesudah apply/restore. Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

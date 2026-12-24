@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 42: keyboard visual KeyRemapper, validasi mapping
+  dengan pesan error di UI dan log.
 - Milestone 41: layout KeyRemapper dua kolom seperti aslinya
   dengan checkbox modifier Win/Ctrl/Alt/Shift.
 - Milestone 40: updater cadangan lewat umpan rilis (anti batas

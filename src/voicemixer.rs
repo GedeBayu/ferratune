@@ -40,7 +40,7 @@ pub struct VoiceMixer {
 
 struct Inner {
     snapshot: VmSnapshot,
-    bound_apps: std::collections::HashSet<String>,
+    bound_apps: std::collections::HashMap<String, f32>,
     #[allow(dead_code)]
     last_master: Option<u32>,
     #[cfg(windows)]
@@ -98,8 +98,11 @@ impl VoiceMixer {
             let master = inner.snapshot.output_volume;
             if inner.last_master != Some(master) {
                 for app in win::app_volumes() {
-                    if inner.bound_apps.contains(&app.name) && app.volume != master {
-                        win::set_app_volume(app.pid, Some(master), None);
+                    if let Some(ratio) = inner.bound_apps.get(&app.name) {
+                        let target = (master as f32 * ratio).min(100.0);
+                        if (app.volume as f32 - target).abs() > 1.0 {
+                            win::set_app_volume_f32(app.pid, target / 100.0);
+                        }
                     }
                 }
             }
@@ -108,7 +111,7 @@ impl VoiceMixer {
             inner.snapshot.apps = win::app_volumes()
                 .into_iter()
                 .map(|mut app| {
-                    app.bound = bound.contains(&app.name);
+                    app.bound = bound.contains_key(&app.name);
                     app
                 })
                 .collect();
@@ -164,12 +167,13 @@ impl VoiceMixer {
         {
             let mut inner = self.inner.lock().unwrap();
             for app in win::app_volumes() {
-                if inner.bound_apps.contains(&app.name) && app.volume != volume {
+                if let Some(ratio) = inner.bound_apps.get(&app.name).copied() {
+                    let target = (volume as f32 * ratio).min(100.0);
                     crate::config::log_line(&format!(
-                        "VoiceMixer bind: {} {}% -> {}% (mengikuti master)",
-                        app.name, app.volume, volume
+                        "VoiceMixer bind: {} -> {:.1}% (master {}%, rasio {:.3})",
+                        app.name, target, volume, ratio
                     ));
-                    win::set_app_volume(app.pid, Some(volume), None);
+                    win::set_app_volume_f32(app.pid, target / 100.0);
                 }
             }
             inner.last_master = Some(volume);
@@ -188,7 +192,23 @@ impl VoiceMixer {
 
     pub fn set_app_volume(&self, pid: u32, volume: u32) {
         #[cfg(windows)]
-        win::set_app_volume(pid, Some(volume), None);
+        {
+            win::set_app_volume(pid, Some(volume), None);
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(master) = inner.last_master {
+                if master > 0 {
+                    let names: Vec<String> = win::app_volumes()
+                        .into_iter()
+                        .filter(|app| app.pid == pid && inner.bound_apps.contains_key(&app.name))
+                        .map(|app| app.name)
+                        .collect();
+                    for name in names {
+                        inner.bound_apps.insert(name, volume as f32 / master as f32);
+                    }
+                    save_bound(&inner.bound_apps);
+                }
+            }
+        }
         #[cfg(not(windows))]
         let _ = (pid, volume);
     }
@@ -203,7 +223,24 @@ impl VoiceMixer {
     pub fn set_app_bound(&self, name: &str, bound: bool) {
         let mut inner = self.inner.lock().unwrap();
         if bound {
-            inner.bound_apps.insert(name.to_string());
+            #[cfg(windows)]
+            {
+                let master = inner.last_master.unwrap_or(0);
+                let ratio = win::app_volumes()
+                    .into_iter()
+                    .find(|app| app.name == name)
+                    .map(|app| {
+                        if master > 0 {
+                            app.volume as f32 / master as f32
+                        } else {
+                            1.0
+                        }
+                    })
+                    .unwrap_or(1.0);
+                inner.bound_apps.insert(name.to_string(), ratio);
+            }
+            #[cfg(not(windows))]
+            inner.bound_apps.insert(name.to_string(), 1.0);
         } else {
             inner.bound_apps.remove(name);
         }
@@ -469,6 +506,17 @@ mod win {
         apps
     }
 
+    pub fn set_app_volume_f32(pid: u32, scalar: f32) {
+        for (session_pid, session_volume) in session_volumes() {
+            if session_pid == pid {
+                unsafe {
+                    let _ =
+                        session_volume.SetMasterVolume(scalar.clamp(0.0, 1.0), std::ptr::null());
+                }
+            }
+        }
+    }
+
     pub fn set_app_volume(pid: u32, volume: Option<u32>, mute: Option<bool>) {
         for (session_pid, session_volume) in session_volumes() {
             if session_pid != pid {
@@ -490,14 +538,20 @@ fn bound_path() -> Option<std::path::PathBuf> {
     dirs::data_local_dir().map(|d| d.join("FerraTune").join("voicemixer-bind.json"))
 }
 
-fn load_bound() -> std::collections::HashSet<String> {
-    bound_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
+fn load_bound() -> std::collections::HashMap<String, f32> {
+    let Some(text) = bound_path().and_then(|p| std::fs::read_to_string(p).ok()) else {
+        return Default::default();
+    };
+    if let Ok(map) = serde_json::from_str(&text) {
+        return map;
+    }
+    // Format lama: daftar nama saja; rasio dianggap 1 sampai diikat ulang.
+    serde_json::from_str::<std::collections::HashSet<String>>(&text)
+        .map(|set| set.into_iter().map(|name| (name, 1.0)).collect())
         .unwrap_or_default()
 }
 
-fn save_bound(bound: &std::collections::HashSet<String>) {
+fn save_bound(bound: &std::collections::HashMap<String, f32>) {
     if let Some(path) = bound_path() {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);

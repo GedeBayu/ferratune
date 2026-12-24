@@ -2923,7 +2923,7 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_simple_from)
                             .hint_text("Asal (mis. CAPSLOCK)")
-                            .desired_width(170.0),
+                            .desired_width(130.0),
                     );
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("simple_from");
@@ -2936,7 +2936,7 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_simple_to)
                             .hint_text("Tujuan (mis. LCTRL)")
-                            .desired_width(170.0),
+                            .desired_width(130.0),
                     );
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("simple_to");
@@ -2966,6 +2966,7 @@ impl FerraTuneApp {
                         self.remap_simple_from.clear();
                         self.remap_simple_to.clear();
                         changed = true;
+                        ui.ctx().memory_mut(|m| m.surrender_focus(egui::Id::NULL));
                         }
                     }
                 });
@@ -3010,7 +3011,7 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_combo_from)
                             .hint_text("Tombol Asal (mis. GRAVE)")
-                            .desired_width(200.0),
+                            .desired_width(140.0),
                     );
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_from");
@@ -3029,7 +3030,7 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_combo_to)
                             .hint_text("Tombol Utama (mis. S / PERIOD)")
-                            .desired_width(200.0),
+                            .desired_width(140.0),
                     );
                     if ui.button("Tekan...").clicked() {
                         self.remap_capture = Some("combo_to");

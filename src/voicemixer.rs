@@ -98,8 +98,8 @@ impl VoiceMixer {
             let master = inner.snapshot.output_volume;
             if inner.last_master != Some(master) {
                 for app in win::app_volumes() {
-                    if let Some(ratio) = inner.bound_apps.get(&app.name) {
-                        let target = (master as f32 * ratio).min(100.0);
+                    if let Some(offset) = inner.bound_apps.get(&app.name) {
+                        let target = (master as f32 + offset).clamp(0.0, 100.0);
                         if (app.volume as f32 - target).abs() > 1.0 {
                             win::set_app_volume_f32(app.pid, target / 100.0);
                         }
@@ -167,11 +167,11 @@ impl VoiceMixer {
         {
             let mut inner = self.inner.lock().unwrap();
             for app in win::app_volumes() {
-                if let Some(ratio) = inner.bound_apps.get(&app.name).copied() {
-                    let target = (volume as f32 * ratio).min(100.0);
+                if let Some(offset) = inner.bound_apps.get(&app.name).copied() {
+                    let target = (volume as f32 + offset).clamp(0.0, 100.0);
                     crate::config::log_line(&format!(
-                        "VoiceMixer bind: {} -> {:.1}% (master {}%, rasio {:.3})",
-                        app.name, target, volume, ratio
+                        "VoiceMixer bind: {} -> {:.1}% (master {}%, selisih {:.1})",
+                        app.name, target, volume, offset
                     ));
                     win::set_app_volume_f32(app.pid, target / 100.0);
                 }
@@ -226,21 +226,15 @@ impl VoiceMixer {
             #[cfg(windows)]
             {
                 let master = inner.last_master.unwrap_or(0);
-                let ratio = win::app_volumes()
+                let offset = win::app_volumes()
                     .into_iter()
                     .find(|app| app.name == name)
-                    .map(|app| {
-                        if master > 0 {
-                            app.volume as f32 / master as f32
-                        } else {
-                            1.0
-                        }
-                    })
-                    .unwrap_or(1.0);
-                inner.bound_apps.insert(name.to_string(), ratio);
+                    .map(|app| app.volume as f32 - master as f32)
+                    .unwrap_or(0.0);
+                inner.bound_apps.insert(name.to_string(), offset);
             }
             #[cfg(not(windows))]
-            inner.bound_apps.insert(name.to_string(), 1.0);
+            inner.bound_apps.insert(name.to_string(), 0.0);
         } else {
             inner.bound_apps.remove(name);
         }
@@ -547,7 +541,7 @@ fn load_bound() -> std::collections::HashMap<String, f32> {
     }
     // Format lama: daftar nama saja; rasio dianggap 1 sampai diikat ulang.
     serde_json::from_str::<std::collections::HashSet<String>>(&text)
-        .map(|set| set.into_iter().map(|name| (name, 1.0)).collect())
+        .map(|set| set.into_iter().map(|name| (name, 0.0)).collect())
         .unwrap_or_default()
 }
 

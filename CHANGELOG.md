@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 35: Bind to master menjaga rasio volume aplikasi
+  terhadap master (tanpa pembulatan persen).
 - Milestone 34: Bind to master kini menyamakan volume aplikasi
   dengan volume master.
 - Milestone 33: Bind to master diterapkan langsung saat slider

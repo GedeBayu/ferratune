@@ -165,7 +165,26 @@ impl VoiceMixer {
 
     pub fn set_output_volume(&self, volume: u32) {
         #[cfg(windows)]
-        win::endpoint_volume(false, Some(volume));
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if let Some(prev) = inner.last_master {
+                if prev != volume && prev > 0 {
+                    let ratio = volume as f32 / prev as f32;
+                    for app in win::app_volumes() {
+                        if inner.bound_apps.contains(&app.name) {
+                            let scaled = ((app.volume as f32 * ratio).round() as u32).min(100);
+                            crate::config::log_line(&format!(
+                                "VoiceMixer bind: {} {}% -> {}% (master {}% -> {}%)",
+                                app.name, app.volume, scaled, prev, volume
+                            ));
+                            win::set_app_volume(app.pid, Some(scaled), None);
+                        }
+                    }
+                }
+            }
+            inner.last_master = Some(volume);
+            win::endpoint_volume(false, Some(volume));
+        }
         #[cfg(not(windows))]
         let _ = volume;
     }

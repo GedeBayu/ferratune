@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 41: layout KeyRemapper dua kolom seperti aslinya
+  dengan checkbox modifier Win/Ctrl/Alt/Shift.
+- Milestone 40: updater cadangan lewat umpan rilis (anti batas
+  API), log live KeyRemapper, tombol Tangkap lengkap.
 - Milestone 39: log diagnostik live di semua tab; Bind hanya
   diterapkan saat slider master digeser.
 - Milestone 38: tombol Tangkap untuk mengisi mapping KeyRemapper

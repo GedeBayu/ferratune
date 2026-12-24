@@ -1,43 +1,36 @@
 # Roadmap FerraTune
 
-Status: milestone 1 (kerangka + dashboard) selesai; fitur lain menyusul. Urutan ini bisa berubah
-setelah diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
+Status: milestone 46. Semua modul utama tergabung; installer adalah
+langkah berikutnya menuju v0.1.0 penuh. Urutan bisa berubah setelah
+diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 
-## v0.1.0 — MVP
+## Selesai
 
-- [x] Kerangka aplikasi egui: tab Dashboard, Cleaner, Startup, Valorant
-      Boost, Pengaturan; tema Yukino Glass; minimize ke system tray
-- [x] Dashboard: CPU, RAM, disk, GPU, versi Windows, proses terberat
-- [x] Deteksi slot RAM dan rekomendasi dual-channel bila hanya satu modul
-- [x] Disk & Windows Cleaner: scan pratinjau per kategori, centang manual,
-      laporan hasil, log
-- [x] Startup Manager reversibel dengan label rekomendasi
-- [x] Valorant Boost dasar: tutup aplikasi pilihan pengguna, power plan
-      performa dengan restore, cache opsional, disclaimer bukan cheat
-- [ ] Konfigurasi `config.toml`, log lokal, tanpa telemetri
-- [ ] Icon aplikasi dan installer Inno Setup
-- [x] Periksa pembaruan dari GitHub Releases + verifikasi SHA-256
-- [x] CI GitHub Actions: fmt, clippy, test, build; rilis dari tag versi
+- [x] Kerangka egui Yukino Glass, dashboard, tray sembunyi dari taskbar
+- [x] Disk & Windows Cleaner, analisis ruang disk, Deep Uninstaller
+- [x] Startup Manager reversibel dengan kategori otomatis
+- [x] Valorant Boost otomatis + notifikasi + standby RAM
+- [x] Updater dalam aplikasi + SHA-256 (+ jalur cadangan anti batas API)
+- [x] RenAccel (RawAccel 1.7), VoiceMixer (Bind menjaga selisih),
+      KeyRemapper (keyboard visual 100%, Copilot TAP latch)
+- [x] RAM & Service Optimizer (RAM penuh, service ke Manual + restore,
+      Memory Compression) — menunggu uji pemilik
+- [x] Log diagnostik live di semua tab
 
-## v0.2.0 — Service optimizer yang aman
+## Berikutnya
 
-- [ ] Katalog service kurasi manual dengan penjelasan bahasa manusia
-- [ ] Profil: Aman, Gaming, dan Kembalikan ke semula
-- [ ] Backup kondisi awal setiap service dan restore satu klik
-- [ ] Daftar terlarang permanen: service keamanan Windows dan Vanguard
-- [ ] Uji di VM dengan snapshot sebelum rilis
+- [ ] Installer Inno Setup: instalasi per-pengguna, shortcut Start Menu
+      (notifikasi bernama FerraTune), komponen RawAccel opsional
+- [ ] Kunci v0.1.0 sebagai rilis penuh (bukan prerelease)
+- [ ] Optimasi CI (cache dependensi dan sebagainya), di akhir
 
-## v0.3.0 — Kenyamanan
+## Ditunda / dilewati
 
-- [ ] Jadwal pembersihan otomatis (opsional, default mati)
-- [ ] Pencari file besar dan duplikat dengan pratinjau
-- [x] Profil persiapan untuk game lain selain Valorant
-- [ ] Ekspor log dengan penyamaran nama pengguna
+- KeyRemapper di dalam jendela FerraTune sendiri: dilewati atas keputusan
+  pemilik; mapping normal di aplikasi lain.
+- Jadwal pembersihan otomatis, pencari duplikat: belum diputuskan.
 
-## Tidak direncanakan
+## Tidak akan ada
 
-- Registry cleaner
-- RAM purge paksa / mengosongkan standby list
-- FPS overlay, macro, mengubah prioritas proses game
-- Driver updater, antivirus, "skor kesehatan" buatan
-- Apa pun yang menyentuh proses Valorant/Vanguard
+Registry cleaner umum, FPS overlay, macro, pengubahan prioritas proses
+game, atau apa pun yang menyentuh Valorant/Vanguard.

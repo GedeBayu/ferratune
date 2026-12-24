@@ -31,39 +31,43 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - MVP v0.1.0 disepakati: dashboard, cleaner dengan pratinjau, startup
   manager reversibel, Valorant Boost dasar, pengaturan/tray, installer
   Inno Setup, update check + SHA-256.
-- Service optimizer ditunda ke v0.2. Tidak ada registry cleaner, RAM purge
-  paksa, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
+- Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir
+## Status terakhir (milestone 46, 2026-12-25)
 
-- Milestone 1 selesai: kerangka egui bertema Yukino Glass + dashboard
-  baca-saja, deteksi admin otomatis, deteksi slot RAM, tray, konfigurasi
-  dan log lokal, icon bulu F (`assets/ferratune.ico`), CI Windows.
-- Tema resmi: Yukino Glass, lihat `docs/DESIGN.md`. Aturan tampilan:
-  tanpa nomor versi di UI, tanpa sebutan bahasa pemrograman di UI,
-  daftar panjang bisa di-minimize (default tertutup, state diingat),
-  label jujur.
-- Artwork karakter hasil generate boleh naik ke repo atas keputusan
-  pemilik (open source, tidak diperjualbelikan); catatan atribusi ada
-  di `docs/DESIGN.md`.
-- Milestone 2 selesai: Disk & Windows Cleaner (pindai/pratinjau per
-  kategori, konfirmasi, laporan sebenarnya, helper admin UAC dengan
-  daftar izin kategori, Recycle Bin + cache browser manual).
-- Milestone 3: updater dalam aplikasi + log salin/bersihkan selesai;
-  pemilik memprioritaskan updater agar update langsung dari software.
-- Milestone 4: perluasan cleaner + analisis ruang disk selesai.
-- Milestone 7: Startup Manager selesai.
-- Milestone 8: Valorant Boost selesai; pengguna menyetujui saran
-  tidak mengubah prioritas proses.
-- Berikutnya: installer Inno Setup + ikon, lalu rilis v0.1.0 penuh;
-  service optimizer v0.2; optimasi CI di akhir.
-  sebelum membangun, sesuai aturan proyek. Optimasi CI ditunda sampai
-  semua fitur selesai, atas keputusan pemilik.
-- Batas Valorant Boost yang berlaku: tidak mengubah prioritas proses
-  game. Usulan auto-boost sisi sistem (power plan, tutup aplikasi
-  pilihan pengguna, senyapkan notifikasi, restore setelah game tutup)
-  belum diputuskan final.
+Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
+pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
+aplikasi mengambilnya (dengan jalur cadangan umpan rilis bila API GitHub
+kena batas 403).
+
+- Dashboard, Cleaner + analisis disk + Deep Uninstaller, Startup Manager:
+  selesai dan teruji.
+- Valorant Boost: selesai dan teruji (otomatis buka/tutup game, power
+  plan, tutup aplikasi latar pilihan, cache, standby RAM, notifikasi,
+  tray sembunyi dari taskbar). Prioritas proses game TIDAK diubah.
+- RenAccel: selesai dan teruji, termasuk skema settings RawAccel 1.7,
+  terapkan profil saat aplikasi dibuka, layout grid ringkas, sens
+  Valorant tersimpan.
+- VoiceMixer: selesai; panel VoiceMeeter terhubung, volume per aplikasi,
+  Bind to master menjaga SELISIH (aplikasi 2% di master 60% menjadi 4%
+  saat master 62%) dan mengikuti perubahan master dari luar aplikasi.
+- KeyRemapper: mapping, keyboard visual 100%, Copilot TAP latch, dan
+  auto-pause bekerja; mapping di dalam jendela FerraTune sendiri belum
+  berfungsi dan DILEWATI atas keputusan pemilik (2026-12-25). Jangan
+  menghabiskan putaran tes pemilik untuk ini tanpa persetujuan baru.
+- RAM & Service Optimizer (milestone 46, dari ram_optimizer pemilik):
+  RAM penuh, service pihak ketiga Automatic ke Manual dengan
+  backup/restore, Memory Compression. Menunggu uji pemilik.
+- Log diagnostik live di semua tab yang punya log.
+
+Berikutnya, berurutan:
+
+1. Installer Inno Setup (instalasi per-pengguna direkomendasikan,
+   shortcut Start Menu agar notifikasi bernama FerraTune, komponen
+   RawAccel opsional satu paket; VoiceMeeter tidak dibundel), lalu kunci
+   v0.1.0 sebagai rilis penuh. Brief di repo pemilik; diskusikan dulu.
+2. Optimasi CI di akhir, setelah semua fitur selesai (keputusan pemilik).
 
 ## Mesin target pemilik
 

@@ -96,14 +96,10 @@ impl VoiceMixer {
             inner.snapshot.output_volume = win::endpoint_volume(false, None);
             inner.snapshot.input_volume = win::endpoint_volume(true, None);
             let master = inner.snapshot.output_volume;
-            if let Some(prev) = inner.last_master {
-                if prev != master && prev > 0 {
-                    let ratio = master as f32 / prev as f32;
-                    for app in win::app_volumes() {
-                        if inner.bound_apps.contains(&app.name) {
-                            let scaled = ((app.volume as f32 * ratio).round() as u32).min(100);
-                            win::set_app_volume(app.pid, Some(scaled), None);
-                        }
+            if inner.last_master != Some(master) {
+                for app in win::app_volumes() {
+                    if inner.bound_apps.contains(&app.name) && app.volume != master {
+                        win::set_app_volume(app.pid, Some(master), None);
                     }
                 }
             }
@@ -167,19 +163,13 @@ impl VoiceMixer {
         #[cfg(windows)]
         {
             let mut inner = self.inner.lock().unwrap();
-            if let Some(prev) = inner.last_master {
-                if prev != volume && prev > 0 {
-                    let ratio = volume as f32 / prev as f32;
-                    for app in win::app_volumes() {
-                        if inner.bound_apps.contains(&app.name) {
-                            let scaled = ((app.volume as f32 * ratio).round() as u32).min(100);
-                            crate::config::log_line(&format!(
-                                "VoiceMixer bind: {} {}% -> {}% (master {}% -> {}%)",
-                                app.name, app.volume, scaled, prev, volume
-                            ));
-                            win::set_app_volume(app.pid, Some(scaled), None);
-                        }
-                    }
+            for app in win::app_volumes() {
+                if inner.bound_apps.contains(&app.name) && app.volume != volume {
+                    crate::config::log_line(&format!(
+                        "VoiceMixer bind: {} {}% -> {}% (mengikuti master)",
+                        app.name, app.volume, volume
+                    ));
+                    win::set_app_volume(app.pid, Some(volume), None);
                 }
             }
             inner.last_master = Some(volume);

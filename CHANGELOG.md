@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 45: kombinasi KeyRemapper dikirim dengan jeda
+  singkat dan tercatat di log saat terpicu.
 - Milestone 44: Bind to master kembali diterapkan saat master
   berubah dari luar aplikasi, selisih tetap terjaga.
 - Milestone 43: kolom KeyRemapper lebih ringkas agar tidak

@@ -2,6 +2,7 @@ use crate::boost;
 use crate::cleaner::{self, CleanReport, DiskAnalysis, ScanEvent, ScanResult};
 use crate::config::{clear_log, log_line, read_log, Config};
 use crate::keyremapper::{self, KeyMapping, RemapProfile};
+use crate::ram;
 use crate::renaccel::{self, Profile as AccelProfile, Store as AccelStore};
 use crate::startup::{self, Category as StartupCategory, StartupEntry, ToggleRequest};
 use crate::system_info::{fmt_bytes, fmt_uptime, spawn_collector, Snapshot};
@@ -112,6 +113,10 @@ pub struct FerraTuneApp {
     remap_mod_shift: bool,
     remap_error: String,
     remap_keyboard_target: Option<&'static str>,
+    ram_services: Vec<ram::ServiceCandidate>,
+    ram_service_checked: Vec<bool>,
+    ram_status: String,
+    ram_compression: String,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -235,6 +240,10 @@ impl FerraTuneApp {
             remap_mod_shift: false,
             remap_error: String::new(),
             remap_keyboard_target: None,
+            ram_services: Vec::new(),
+            ram_service_checked: Vec::new(),
+            ram_status: String::new(),
+            ram_compression: "Belum diperiksa".to_string(),
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -1907,6 +1916,113 @@ impl FerraTuneApp {
                                 .retain(|a| !a.eq_ignore_ascii_case(exe));
                         }
                         self.config.save();
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("RAM & Service Optimizer")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.horizontal(|ui| {
+                    if ui.button("Bersihkan RAM Penuh").clicked() {
+                        let ok = boost::full_ram_clean();
+                        self.ram_status = if ok {
+                            "Pembersihan RAM penuh selesai.".to_string()
+                        } else {
+                            "Pembersihan RAM penuh gagal; jalankan sebagai administrator.".to_string()
+                        };
+                        crate::config::log_line(&format!("RAM penuh: {}", self.ram_status));
+                    }
+                    if ui.button("Muat daftar service").clicked() {
+                        match ram::list_candidates() {
+                            Ok(list) => {
+                                self.ram_services = list;
+                                self.ram_service_checked = self
+                                    .ram_services
+                                    .iter()
+                                    .map(|s| s.auto_safe)
+                                    .collect();
+                                self.ram_status = format!(
+                                    "{} kandidat service pihak ketiga Automatic.",
+                                    self.ram_services.len()
+                                );
+                            }
+                            Err(e) => self.ram_status = format!("Gagal memuat service: {e}"),
+                        }
+                    }
+                    if ui.button("Pulihkan service dari backup").clicked() {
+                        self.ram_status = ram::restore_services();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "Memory Compression: {}",
+                            self.ram_compression
+                        ))
+                        .color(theme::TEXT_DIM),
+                    );
+                    if ui.button("Periksa").clicked() {
+                        self.ram_compression = ram::memory_compression();
+                    }
+                    if self.ram_compression == "Mati"
+                        && ui.button("Aktifkan").clicked()
+                    {
+                        self.ram_status = ram::enable_memory_compression();
+                        self.ram_compression = ram::memory_compression();
+                    }
+                });
+                if !self.ram_status.is_empty() {
+                    ui.label(RichText::new(&self.ram_status).color(theme::ACCENT));
+                }
+                if !self.ram_services.is_empty() {
+                    egui::ScrollArea::vertical()
+                        .max_height(240.0)
+                        .id_salt("ram_services_scroll")
+                        .show(ui, |ui| {
+                            for (idx, svc) in self.ram_services.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    if let Some(checked) =
+                                        self.ram_service_checked.get_mut(idx)
+                                    {
+                                        ui.checkbox(checked, "");
+                                    }
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{} {} | {} | {:.1} MB",
+                                            if svc.auto_safe {
+                                                "[Rekomendasi]"
+                                            } else {
+                                                "[Opsional]"
+                                            },
+                                            svc.display_name,
+                                            svc.state,
+                                            svc.ram_mb
+                                        ))
+                                        .color(theme::TEXT),
+                                    );
+                                });
+                            }
+                        });
+                    if ui.button("Ubah terpilih ke Manual").clicked() {
+                        let names: Vec<String> = self
+                            .ram_services
+                            .iter()
+                            .zip(self.ram_service_checked.iter())
+                            .filter(|(_, checked)| **checked)
+                            .map(|(svc, _)| svc.name.clone())
+                            .collect();
+                        if names.is_empty() {
+                            self.ram_status = "Tidak ada service terpilih.".to_string();
+                        } else {
+                            self.ram_status = ram::apply_manual(&names);
+                            self.ram_services.clear();
+                            self.ram_service_checked.clear();
+                        }
                     }
                 }
             });

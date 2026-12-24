@@ -7,6 +7,7 @@ mod cleaner;
 mod config;
 mod keyremapper;
 mod platform;
+mod ram;
 mod renaccel;
 mod startup;
 mod system_info;

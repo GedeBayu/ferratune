@@ -150,8 +150,67 @@ pub fn purge_standby() -> bool {
     }
 }
 
+/// Full RAM clean: trim working sets (2), flush modified list (3),
+/// purge low-priority standby (5), purge standby (4).
+#[cfg(windows)]
+pub fn full_ram_clean() -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtSetSystemInformation(class: u32, info: *mut std::ffi::c_void, len: u32) -> i32;
+    }
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        )
+        .is_err()
+        {
+            return false;
+        }
+        let name = HSTRING::from("SeProfileSingleProcessPrivilege");
+        let mut luid = LUID::default();
+        let ok = LookupPrivilegeValueW(None, &name, &mut luid).is_ok();
+        if ok {
+            let mut tp = TOKEN_PRIVILEGES {
+                PrivilegeCount: 1,
+                ..Default::default()
+            };
+            tp.Privileges[0].Luid = luid;
+            tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            let _ = AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None);
+        }
+        let _ = CloseHandle(token);
+        if !ok {
+            return false;
+        }
+        let mut all_ok = true;
+        for cmd in [2u32, 3, 5, 4] {
+            let mut command = cmd;
+            if NtSetSystemInformation(80, &mut command as *mut u32 as *mut _, 4) != 0 {
+                all_ok = false;
+            }
+        }
+        all_ok
+    }
+}
+
 #[cfg(not(windows))]
 pub fn purge_standby() -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn full_ram_clean() -> bool {
     false
 }
 

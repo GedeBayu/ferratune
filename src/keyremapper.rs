@@ -204,14 +204,14 @@ pub fn parse_vk(raw: &str) -> Option<i32> {
         }
     }
     match s.as_str() {
-        "LWIN" | "WIN" => Some(0x5B),
+        "LWIN" | "WIN" | "WINDOWS" | "META" | "SUPER" => Some(0x5B),
         "RWIN" => Some(0x5C),
-        "LSHIFT" | "SHIFT" => Some(0xA0),
-        "RSHIFT" => Some(0xA1),
-        "LCTRL" | "CTRL" | "CONTROL" => Some(0xA2),
-        "RCTRL" => Some(0xA3),
-        "LALT" | "ALT" => Some(0xA4),
-        "RALT" => Some(0xA5),
+        "LSHIFT" | "SHIFT" | "LEFTSHIFT" => Some(0xA0),
+        "RSHIFT" | "RIGHTSHIFT" => Some(0xA1),
+        "LCTRL" | "CTRL" | "CONTROL" | "LEFTCTRL" | "LEFTCONTROL" => Some(0xA2),
+        "RCTRL" | "RIGHTCTRL" | "RIGHTCONTROL" => Some(0xA3),
+        "LALT" | "ALT" | "LEFTALT" => Some(0xA4),
+        "RALT" | "RIGHTALT" => Some(0xA5),
         "CAPSLOCK" | "CAPS" => Some(0x14),
         "ESC" | "ESCAPE" => Some(0x1B),
         "SPACE" => Some(0x20),

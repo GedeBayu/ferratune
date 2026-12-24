@@ -103,6 +103,7 @@ pub struct FerraTuneApp {
     remap_simple_to: String,
     remap_combo_from: String,
     remap_combo_to: String,
+    remap_capture: Option<&'static str>,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -217,6 +218,7 @@ impl FerraTuneApp {
             remap_simple_to: String::new(),
             remap_combo_from: String::new(),
             remap_combo_to: String::new(),
+            remap_capture: None,
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -2798,6 +2800,9 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_simple_to).desired_width(120.0),
                     );
+                    if ui.button("Tangkap").clicked() {
+                        self.remap_capture = Some("simple_to");
+                    }
                     if ui.button("Tambah").clicked()
                         && keyremapper::parse_vk(&self.remap_simple_from).is_some()
                         && keyremapper::parse_vk(&self.remap_simple_to).is_some()
@@ -2846,10 +2851,16 @@ impl FerraTuneApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_combo_from).desired_width(120.0),
                     );
+                    if ui.button("Tangkap").clicked() {
+                        self.remap_capture = Some("combo_from");
+                    }
                     ui.label(RichText::new("Ke (mis. Ctrl+Shift+P)").color(theme::TEXT));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.remap_combo_to).desired_width(160.0),
                     );
+                    if ui.button("Tangkap kombinasi").clicked() {
+                        self.remap_capture = Some("combo_to");
+                    }
                     if ui.button("Tambah").clicked()
                         && keyremapper::parse_vk(&self.remap_combo_from).is_some()
                         && !self.remap_combo_to.trim().is_empty()

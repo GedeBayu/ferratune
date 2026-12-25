@@ -51,6 +51,7 @@ pub struct FerraTuneApp {
     portrait: Option<TextureHandle>,
     quitting: bool,
     hidden_to_tray: bool,
+    score_expanded: bool,
     // Cleaner state
     cleaner_scans: HashMap<String, ScanResult>,
     cleaner_checked: HashMap<String, bool>,
@@ -181,6 +182,7 @@ impl FerraTuneApp {
             ),
             quitting: false,
             hidden_to_tray: false,
+            score_expanded: false,
             cleaner_scans: HashMap::new(),
             cleaner_checked: cleaner::categories()
                 .iter()
@@ -976,20 +978,80 @@ impl FerraTuneApp {
         );
         ui.add_space(8.0);
 
-        // Recommendation banner (honest, data-driven).
-        if let Some(msg) = recommendation(&snap) {
-            theme::glass_card().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), egui::Sense::hover());
-                    theme::snowflake(ui.painter(), rect.center(), 9.0, theme::ACCENT);
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("Rekomendasi").strong().color(theme::ACCENT));
-                        ui.label(RichText::new(msg).color(theme::TEXT));
-                    });
-                });
+        // Skor Kesehatan: arc-reactor core + transparent deductions.
+        let health = crate::health::evaluate(&snap, &self.cpu_history);
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(168.0), egui::Sense::click());
+                draw_arc_core(ui, rect, health.score);
+                if resp
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Klik untuk rincian skor")
+                    .clicked()
+                {
+                    self.score_expanded = !self.score_expanded;
+                }
+                ui.label(
+                    RichText::new("SKOR KESEHATAN")
+                        .small()
+                        .strong()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.add_space(6.0);
+                let boost_label = if self.boost_active {
+                    "BOOST AKTIF"
+                } else {
+                    "BOOST"
+                };
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(boost_label).strong().color(theme::TEXT))
+                            .min_size(Vec2::new(150.0, 36.0))
+                            .corner_radius(18),
+                    )
+                    .clicked()
+                {
+                    self.config.tab = 3;
+                    self.config.save();
+                }
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(format!(
+                        "RAM {:.0}% · {} rekomendasi menunggu",
+                        pct(snap.mem_used, snap.mem_total),
+                        health.deductions.len()
+                    ))
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
             });
-            ui.add_space(10.0);
-        }
+            if self.score_expanded {
+                ui.add_space(8.0);
+                if health.deductions.is_empty() {
+                    ui.label(
+                        RichText::new("Tidak ada pengurang. Sistem optimal.").color(theme::ACCENT),
+                    );
+                }
+                for d in &health.deductions {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("-{}", d.points))
+                                .strong()
+                                .color(theme::WARN),
+                        );
+                        ui.label(RichText::new(&d.reason).color(theme::TEXT));
+                        if let (Some(tab), Some(action)) = (d.tab, d.action) {
+                            if ui.small_button(action).clicked() {
+                                self.config.tab = tab;
+                                self.config.save();
+                            }
+                        }
+                    });
+                }
+            }
+        });
+        ui.add_space(10.0);
 
         let width = ui.available_width();
         let cols = if width > 760.0 { 2 } else { 1 };
@@ -3927,26 +3989,66 @@ fn pct(used: u64, total: u64) -> f32 {
     }
 }
 
-fn recommendation(snap: &Snapshot) -> Option<String> {
-    if snap.ram_modules.len() == 1 {
-        let m = &snap.ram_modules[0];
-        return Some(format!(
-            "RAM terpasang 1 keping {} {} (single-channel). Menambah keping kedua yang sejenis untuk dual-channel biasanya memberi peningkatan kestabilan FPS yang lebih terasa daripada pembersih RAM mana pun.",
-            fmt_bytes(m.capacity_bytes),
-            if m.speed_mhz > 0 { format!("{} MHz", m.speed_mhz) } else { String::new() }
-        ));
+fn draw_arc_core(ui: &egui::Ui, rect: egui::Rect, score: i32) {
+    let painter = ui.painter();
+    let center = rect.center();
+    let color = if score >= 80 {
+        theme::ACCENT
+    } else if score >= 55 {
+        Color32::from_rgb(0xFF, 0xD4, 0x7F)
+    } else {
+        theme::WARN
+    };
+    let t = ui.input(|i| i.time) as f32;
+    // Outer segmented ring, rotating very slowly.
+    for i in 0..36 {
+        let a = t * 0.05 + i as f32 * std::f32::consts::TAU / 36.0;
+        let r1 = 78.0;
+        let r2 = if i % 3 == 0 { 68.0 } else { 72.0 };
+        painter.line_segment(
+            [
+                egui::pos2(center.x + r1 * a.cos(), center.y + r1 * a.sin()),
+                egui::pos2(center.x + r2 * a.cos(), center.y + r2 * a.sin()),
+            ],
+            Stroke::new(
+                2.0,
+                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 140),
+            ),
+        );
     }
-    for d in &snap.disks {
-        if !d.removable && d.total > 0 && pct(d.available, d.total) < 10.0 {
-            return Some(format!(
-                "Ruang bebas di {} tinggal {} dari {}. Cleaner di milestone berikutnya akan membantu membebaskannya.",
-                d.mount,
-                fmt_bytes(d.available),
-                fmt_bytes(d.total)
-            ));
-        }
+    // Inner ring rotating the other way.
+    for i in 0..24 {
+        let a = -t * 0.03 + i as f32 * std::f32::consts::TAU / 24.0;
+        let r = 60.0;
+        painter.circle_filled(
+            egui::pos2(center.x + r * a.cos(), center.y + r * a.sin()),
+            1.8,
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 110),
+        );
     }
-    None
+    painter.circle_stroke(center, 52.0, Stroke::new(2.0, color));
+    painter.circle_stroke(
+        center,
+        52.0,
+        Stroke::new(
+            7.0,
+            Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 36),
+        ),
+    );
+    painter.text(
+        egui::pos2(center.x, center.y - 8.0),
+        egui::Align2::CENTER_CENTER,
+        score.to_string(),
+        egui::FontId::proportional(44.0),
+        theme::TEXT,
+    );
+    painter.text(
+        egui::pos2(center.x, center.y + 24.0),
+        egui::Align2::CENTER_CENTER,
+        "/ 100",
+        egui::FontId::proportional(13.0),
+        theme::TEXT_DIM,
+    );
 }
 
 fn stat_card(

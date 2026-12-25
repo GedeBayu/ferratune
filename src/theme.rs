@@ -32,8 +32,8 @@ pub fn glass_panel() -> Frame {
             Color32::from_rgba_unmultiplied(127, 212, 255, 64),
         ))
         .corner_radius(CornerRadius::same(20))
-        .inner_margin(Margin::same(16))
-        .outer_margin(Margin::same(12))
+        .inner_margin(Margin::same(12))
+        .outer_margin(Margin::ZERO)
 }
 
 pub fn apply(ctx: &egui::Context) {

@@ -644,7 +644,7 @@ impl eframe::App for FerraTuneApp {
             .show(ui, |ui| self.command_bar(ui));
 
         egui::Panel::left("rail")
-            .exact_size(92.0)
+            .exact_size(96.0)
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().inner_margin(egui::Margin {
@@ -657,7 +657,7 @@ impl eframe::App for FerraTuneApp {
 
         if ui.available_width() > 980.0 {
             egui::Panel::right("telemetry")
-                .exact_size(216.0)
+                .exact_size(220.0)
                 .resizable(false)
                 .show_separator_line(false)
                 .frame(egui::Frame::new().inner_margin(egui::Margin {
@@ -671,10 +671,10 @@ impl eframe::App for FerraTuneApp {
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().inner_margin(egui::Margin {
-                left: 10,
-                right: 10,
-                top: 12,
-                bottom: 16,
+                left: 14,
+                right: 14,
+                top: 10,
+                bottom: 10,
             }))
             .show(ui, |ui| {
                 if self.config.tab == 1 {
@@ -762,25 +762,38 @@ impl FerraTuneApp {
     }
 
     fn command_bar(&mut self, ui: &mut egui::Ui) {
-        theme::glass_card().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
-                theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
-                ui.label(
-                    RichText::new("Perintah bahasa sehari-hari menyusul di tahap profil…")
-                        .color(theme::TEXT_DIM),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        egui::Frame::new()
+            .fill(Color32::from_rgba_unmultiplied(16, 28, 51, 150))
+            .stroke(Stroke::new(
+                1.0,
+                Color32::from_rgba_unmultiplied(127, 212, 255, 90),
+            ))
+            .corner_radius(egui::CornerRadius::same(16))
+            .inner_margin(egui::Margin {
+                left: 14,
+                right: 14,
+                top: 8,
+                bottom: 8,
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                    theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
                     ui.label(
-                        RichText::new("Ctrl+K")
-                            .small()
-                            .strong()
-                            .color(theme::ACCENT),
+                        RichText::new("Perintah bahasa sehari-hari menyusul di tahap profil…")
+                            .color(theme::TEXT_DIM),
                     );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new("Ctrl+K")
+                                .small()
+                                .strong()
+                                .color(theme::ACCENT),
+                        );
+                    });
                 });
             });
-        });
     }
 
     /// Yukino glass capsule rail: portrait medallion on top, squircle

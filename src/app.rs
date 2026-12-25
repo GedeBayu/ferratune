@@ -619,17 +619,60 @@ impl eframe::App for FerraTuneApp {
 
         paint_background(ui, &self.bg);
 
-        egui::Panel::left("sidebar")
-            .exact_size(216.0)
+        egui::Panel::top("status_bar")
+            .exact_size(46.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(theme::glass_panel())
-            .show(ui, |ui| self.sidebar(ui));
+            .frame(egui::Frame::new().inner_margin(egui::Margin {
+                left: 18,
+                right: 18,
+                top: 10,
+                bottom: 4,
+            }))
+            .show(ui, |ui| self.status_bar(ui));
+
+        egui::Panel::bottom("command_bar")
+            .exact_size(58.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().inner_margin(egui::Margin {
+                left: 18,
+                right: 18,
+                top: 6,
+                bottom: 12,
+            }))
+            .show(ui, |ui| self.command_bar(ui));
+
+        egui::Panel::left("rail")
+            .exact_size(92.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().inner_margin(egui::Margin {
+                left: 14,
+                right: 6,
+                top: 6,
+                bottom: 6,
+            }))
+            .show(ui, |ui| self.rail(ui));
+
+        if ui.available_width() > 980.0 {
+            egui::Panel::right("telemetry")
+                .exact_size(216.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 6,
+                    right: 14,
+                    top: 6,
+                    bottom: 6,
+                }))
+                .show(ui, |ui| self.telemetry(ui));
+        }
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().inner_margin(egui::Margin {
-                left: 4,
-                right: 16,
+                left: 10,
+                right: 10,
                 top: 12,
                 bottom: 16,
             }))
@@ -682,103 +725,202 @@ fn paint_background(ui: &egui::Ui, bg: &Option<TextureHandle>) {
 }
 
 impl FerraTuneApp {
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
+    fn status_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if let Some(p) = &self.portrait {
-                ui.add(
-                    egui::Image::new(p)
-                        .fit_to_exact_size(Vec2::splat(52.0))
-                        .corner_radius(14),
+            ui.label(
+                RichText::new("FERRATUNE")
+                    .size(15.0)
+                    .strong()
+                    .color(theme::TEXT),
+            );
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
+            ui.add_space(14.0);
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+            ui.painter().circle_filled(dot.center(), 4.0, theme::ACCENT);
+            ui.label(
+                RichText::new(if self.boost_active {
+                    "BOOST AKTIF"
+                } else if self.config.auto_boost {
+                    "SIAGA — MENUNGGU VALORANT"
+                } else {
+                    "AUTO BOOST NONAKTIF"
+                })
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(snap) = &self.snap {
+                    ui.label(
+                        RichText::new(format!("Menyala {}", fmt_uptime(snap.uptime_secs)))
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                }
+            });
+        });
+    }
+
+    fn command_bar(&mut self, ui: &mut egui::Ui) {
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
+                ui.label(
+                    RichText::new("Perintah bahasa sehari-hari menyusul di tahap profil…")
+                        .color(theme::TEXT_DIM),
                 );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new("Ctrl+K")
+                            .small()
+                            .strong()
+                            .color(theme::ACCENT),
+                    );
+                });
+            });
+        });
+    }
+
+    /// Yukino glass capsule rail: portrait medallion on top, squircle
+    /// module icons below, active one glowing with an indicator line.
+    fn rail(&mut self, ui: &mut egui::Ui) {
+        theme::glass_panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| {
+                if let Some(p) = &self.portrait {
+                    let resp = ui.add(
+                        egui::Image::new(p)
+                            .fit_to_exact_size(Vec2::splat(52.0))
+                            .corner_radius(26),
+                    );
+                    ui.painter().circle_stroke(
+                        resp.rect.center(),
+                        27.0,
+                        Stroke::new(1.5, theme::ACCENT),
+                    );
+                }
+                ui.label(RichText::new("YUKINO").size(9.0).color(theme::TEXT_DIM));
+                let (line, _) = ui.allocate_exact_size(Vec2::new(30.0, 3.0), egui::Sense::hover());
+                ui.painter().rect_filled(line, 1.5, theme::RIBBON);
+            });
+            ui.add_space(10.0);
+            for (i, name) in TABS.iter().enumerate() {
+                let selected = self.config.tab == i;
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 52.0),
+                    egui::Sense::click(),
+                );
+                let painter = ui.painter();
+                let tile = egui::Rect::from_center_size(rect.center(), Vec2::splat(44.0));
+                if selected {
+                    painter.rect_filled(
+                        tile,
+                        14.0,
+                        Color32::from_rgba_unmultiplied(127, 212, 255, 72),
+                    );
+                    painter.rect_stroke(
+                        tile,
+                        14.0,
+                        Stroke::new(1.5, theme::ACCENT),
+                        egui::StrokeKind::Inside,
+                    );
+                    let bar = egui::Rect::from_min_size(
+                        egui::pos2(rect.left() + 1.0, rect.center().y - 13.0),
+                        Vec2::new(3.0, 26.0),
+                    );
+                    painter.rect_filled(bar, 1.5, theme::ACCENT);
+                } else if response.hovered() {
+                    painter.rect_filled(
+                        tile,
+                        14.0,
+                        Color32::from_rgba_unmultiplied(127, 212, 255, 28),
+                    );
+                }
+                draw_module_icon(
+                    painter,
+                    rect.center(),
+                    i,
+                    if selected {
+                        theme::TEXT
+                    } else {
+                        theme::TEXT_DIM
+                    },
+                );
+                let response = response.on_hover_text(*name);
+                if response.clicked() && self.config.tab != i {
+                    self.config.tab = i;
+                    self.config.save();
+                }
+                ui.add_space(2.0);
             }
-            ui.vertical(|ui| {
+        });
+    }
+
+    fn telemetry(&mut self, ui: &mut egui::Ui) {
+        theme::glass_panel().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("TELEMETRI")
+                    .small()
+                    .strong()
+                    .color(theme::TEXT_DIM),
+            );
+            ui.add_space(8.0);
+            let Some(snap) = self.snap.clone() else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Membaca…").small().color(theme::TEXT_DIM));
+                });
+                return;
+            };
+            telemetry_row(
+                ui,
+                "CPU",
+                &format!("{:.0}%", snap.cpu_usage),
+                &self.cpu_history,
+            );
+            ui.add_space(8.0);
+            let ram_pct = pct(snap.mem_used, snap.mem_total);
+            telemetry_row(ui, "RAM", &format!("{ram_pct:.0}%"), &self.ram_history);
+            ui.label(
+                RichText::new(format!(
+                    "{} dari {}",
+                    fmt_bytes(snap.mem_used),
+                    fmt_bytes(snap.mem_total)
+                ))
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            ui.add_space(10.0);
+            if let Some(d) = snap.disks.iter().find(|d| !d.removable) {
+                let used = 100.0 - pct(d.available, d.total);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("FerraTune")
-                            .size(21.0)
-                            .strong()
-                            .color(theme::TEXT),
+                        RichText::new(format!("DISK {}", d.mount))
+                            .small()
+                            .color(theme::TEXT_DIM),
                     );
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
-                    theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(format!("{used:.0}%"))
+                                .strong()
+                                .color(theme::ACCENT),
+                        );
+                    });
                 });
+                bar(ui, used);
                 ui.label(
-                    RichText::new("Ringan. Bersih. Siap main.")
+                    RichText::new(format!("bebas {}", fmt_bytes(d.available)))
                         .small()
                         .color(theme::TEXT_DIM),
                 );
-                let (line, _) = ui.allocate_exact_size(Vec2::new(46.0, 3.0), egui::Sense::hover());
-                ui.painter().rect_filled(line, 1.5, theme::RIBBON);
-            });
-        });
-        ui.add_space(14.0);
-
-        for (i, name) in TABS.iter().enumerate() {
-            let selected = self.config.tab == i;
-            let (rect, response) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), egui::Sense::click());
-            let painter = ui.painter();
-            if selected {
-                painter.rect_filled(
-                    rect,
-                    14.0,
-                    Color32::from_rgba_unmultiplied(127, 212, 255, 62),
-                );
-                painter.rect_stroke(
-                    rect,
-                    14.0,
-                    Stroke::new(1.0, theme::ACCENT),
-                    egui::StrokeKind::Inside,
-                );
-                // Accent bar on the left edge of the active item.
-                let bar = egui::Rect::from_min_size(
-                    egui::pos2(rect.left() + 8.0, rect.center().y - 11.0),
-                    Vec2::new(3.0, 22.0),
-                );
-                painter.rect_filled(bar, 1.5, theme::ACCENT);
-            } else if response.hovered() {
-                painter.rect_filled(
-                    rect,
-                    14.0,
-                    Color32::from_rgba_unmultiplied(127, 212, 255, 24),
-                );
             }
-            if selected {
-                theme::snowflake(
-                    painter,
-                    egui::pos2(rect.right() - 18.0, rect.center().y),
-                    7.0,
-                    theme::ACCENT,
-                );
-            }
-            painter.text(
-                egui::pos2(rect.left() + 22.0, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                name,
-                egui::FontId::proportional(16.0),
-                if selected {
-                    theme::TEXT
-                } else {
-                    theme::TEXT_DIM
-                },
-            );
-            if response.clicked() && self.config.tab != i {
-                self.config.tab = i;
-                self.config.save();
-            }
-            ui.add_space(4.0);
-        }
-
-        // Status card pinned to the bottom of the sidebar.
-        let remaining = ui.available_height();
-        if remaining > 150.0 {
-            ui.add_space(remaining - 150.0);
-        }
-        theme::glass_card().show(ui, |ui| {
-            let elevated = self.snap.as_ref().map(|s| s.elevated).unwrap_or(false);
-            ui.label(RichText::new("Mode").small().color(theme::TEXT_DIM));
+            ui.add_space(12.0);
+            ui.label(RichText::new("MODE").small().color(theme::TEXT_DIM));
             ui.label(
-                RichText::new(if elevated {
+                RichText::new(if snap.elevated {
                     "Administrator"
                 } else {
                     "Pengguna biasa"
@@ -787,7 +929,7 @@ impl FerraTuneApp {
                 .color(theme::ACCENT),
             );
             ui.add_space(6.0);
-            ui.label(RichText::new("Auto Boost").small().color(theme::TEXT_DIM));
+            ui.label(RichText::new("AUTO BOOST").small().color(theme::TEXT_DIM));
             ui.label(
                 RichText::new(if self.boost_active {
                     "Boost aktif"
@@ -797,15 +939,6 @@ impl FerraTuneApp {
                     "Nonaktif"
                 })
                 .color(theme::TEXT),
-            );
-            ui.label(
-                RichText::new(if self.boost_active {
-                    "Valorant berjalan, pengaturan performa diterapkan."
-                } else {
-                    "Menunggu Valorant dibuka."
-                })
-                .small()
-                .color(theme::TEXT_DIM),
             );
         });
     }
@@ -3882,6 +4015,129 @@ fn bar(ui: &mut egui::Ui, pct_value: f32) {
     let mut fill = rect;
     fill.set_width(rect.width() * (pct_value.clamp(0.0, 100.0) / 100.0));
     painter.rect_filled(fill, 5.0, theme::ACCENT);
+}
+
+fn telemetry_row(ui: &mut egui::Ui, label: &str, value: &str, history: &VecDeque<f32>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).small().color(theme::TEXT_DIM));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                RichText::new(value)
+                    .size(20.0)
+                    .strong()
+                    .color(theme::ACCENT),
+            );
+        });
+    });
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), egui::Sense::hover());
+    if history.len() >= 2 {
+        let points: Vec<egui::Pos2> = history
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let x = rect.left() + rect.width() * i as f32 / (history.len() - 1) as f32;
+                let y = rect.bottom() - rect.height() * (v.clamp(0.0, 100.0) / 100.0);
+                egui::pos2(x, y)
+            })
+            .collect();
+        ui.painter()
+            .add(egui::Shape::line(points, Stroke::new(2.0, theme::ACCENT)));
+    }
+}
+
+/// Geometric module icons drawn with the painter, so no icon font is
+/// needed: dashboard rings, cleaner sparkle, startup power, boost
+/// bolt, accel mouse, mixer bars, remapper keys, settings gear.
+fn draw_module_icon(painter: &egui::Painter, c: egui::Pos2, index: usize, color: Color32) {
+    let stroke = Stroke::new(2.0, color);
+    match index {
+        0 => {
+            painter.circle_stroke(c, 10.0, stroke);
+            painter.circle_stroke(c, 4.5, stroke);
+        }
+        1 => {
+            let pts = vec![
+                egui::pos2(c.x, c.y - 11.0),
+                egui::pos2(c.x + 3.0, c.y - 3.0),
+                egui::pos2(c.x + 11.0, c.y),
+                egui::pos2(c.x + 3.0, c.y + 3.0),
+                egui::pos2(c.x, c.y + 11.0),
+                egui::pos2(c.x - 3.0, c.y + 3.0),
+                egui::pos2(c.x - 11.0, c.y),
+                egui::pos2(c.x - 3.0, c.y - 3.0),
+            ];
+            painter.add(egui::Shape::closed_line(pts, stroke));
+        }
+        2 => {
+            painter.line_segment(
+                [egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 2.0)],
+                stroke,
+            );
+            let arc: Vec<egui::Pos2> = (0..=24)
+                .map(|i| {
+                    let a = std::f32::consts::FRAC_PI_2
+                        + (i as f32 / 24.0) * std::f32::consts::TAU * 0.82;
+                    egui::pos2(c.x + 9.0 * a.cos(), c.y + 1.0 + 9.0 * a.sin())
+                })
+                .collect();
+            painter.add(egui::Shape::line(arc, stroke));
+        }
+        3 => {
+            let pts = vec![
+                egui::pos2(c.x + 3.0, c.y - 12.0),
+                egui::pos2(c.x - 6.0, c.y + 2.0),
+                egui::pos2(c.x - 1.0, c.y + 2.0),
+                egui::pos2(c.x - 3.0, c.y + 12.0),
+                egui::pos2(c.x + 6.0, c.y - 2.0),
+                egui::pos2(c.x + 1.0, c.y - 2.0),
+            ];
+            painter.add(egui::Shape::closed_line(pts, stroke));
+        }
+        4 => {
+            let rect = egui::Rect::from_center_size(c, Vec2::new(15.0, 22.0));
+            painter.rect_stroke(rect, 7.5, stroke, egui::StrokeKind::Inside);
+            painter.line_segment(
+                [egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 3.0)],
+                stroke,
+            );
+        }
+        5 => {
+            for (dx, h) in [(-8.0, 8.0), (0.0, 14.0), (8.0, 5.0)] {
+                painter.line_segment(
+                    [egui::pos2(c.x + dx, c.y - h), egui::pos2(c.x + dx, c.y + h)],
+                    Stroke::new(3.0, color),
+                );
+            }
+        }
+        6 => {
+            let rect = egui::Rect::from_center_size(c, Vec2::new(24.0, 15.0));
+            painter.rect_stroke(rect, 4.0, stroke, egui::StrokeKind::Inside);
+            for dx in [-7.0, 0.0, 7.0] {
+                painter.circle_filled(egui::pos2(c.x + dx, c.y - 2.5), 1.6, color);
+            }
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - 6.0, c.y + 3.5),
+                    egui::pos2(c.x + 6.0, c.y + 3.5),
+                ],
+                stroke,
+            );
+        }
+        _ => {
+            painter.circle_stroke(c, 5.0, stroke);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                painter.line_segment(
+                    [
+                        egui::pos2(c.x + 8.0 * a.cos(), c.y + 8.0 * a.sin()),
+                        egui::pos2(c.x + 11.5 * a.cos(), c.y + 11.5 * a.sin()),
+                    ],
+                    stroke,
+                );
+            }
+        }
+    }
 }
 
 fn chart(ui: &mut egui::Ui, history: &VecDeque<f32>) {

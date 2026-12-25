@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to upload the installer to (optional)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
   windows:
@@ -21,8 +30,33 @@ jobs:
         run: cargo test
       - name: Build release
         run: cargo build --release
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc installer\ferratune.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem dist\FerraTune-Setup-*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($setup.Name)" | Out-File -Encoding ascii "$($setup.FullName).sha256"
+          Get-ChildItem dist
       - name: Upload FerraTune.exe
         uses: actions/upload-artifact@v4
         with:
           name: FerraTune-windows
           path: target/release/ferratune.exe
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: FerraTune-installer
+          path: dist/*
+      - name: Attach installer to release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.release_tag }}" (Get-ChildItem dist\*).FullName --clobber

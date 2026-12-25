@@ -6,7 +6,7 @@ FerraTune adalah aplikasi desktop Windows ringan (Rust + egui, satu file
 `.exe`, tanpa Electron/webview) yang menggabungkan cleaner, optimizer, dan
 alat bantu gaming pemiliknya dalam satu program bertema Yukino Glass.
 
-> Status: milestone 48 (prerelease). Semua modul utama sudah tergabung dan
+> Status: milestone 49 (prerelease). Semua modul utama sudah tergabung dan
 > teruji di laptop pemilik; installer Inno Setup adalah langkah berikutnya
 > menuju v0.1.0 penuh. Unduh dari GitHub Releases, atau perbarui dari dalam
 > aplikasi (Pengaturan > Periksa pembaruan).

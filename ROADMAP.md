@@ -1,6 +1,6 @@
 # Roadmap FerraTune
 
-Status: milestone 48. Semua modul utama tergabung; installer adalah
+Status: milestone 49. Semua modul utama tergabung; installer adalah
 langkah berikutnya menuju v0.1.0 penuh. Urutan bisa berubah setelah
 diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 

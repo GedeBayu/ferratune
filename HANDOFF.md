@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (milestone 48, 2026-12-25)
+## Status terakhir (milestone 49, 2026-12-25)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -63,7 +63,17 @@ kena batas 403).
   review Alpha, 2026-12-25): backup ditulis sebelum perubahan
   pertama dan restore mempertahankan backup untuk service yang
   gagal dipulihkan; tombol RAM/service di worker thread dengan
-  daftar dimuat ulang sesudah apply/restore. Menunggu uji pemilik.
+  daftar dimuat ulang sesudah apply/restore. Teruji di laptop
+  pemilik 2026-12-25 (RAM penuh 5,7→3,3 GB, 0 kandidat service,
+  Memory Compression Aktif, restore jujur tanpa backup; siklus
+  apply/restore tidak teruji karena 0 kandidat).
+- Milestone 49 (perbaikan P1 review Alpha, keputusan pemilik
+  2026-12-25): Boost menutup aplikasi secara sopan, yang menolak
+  dibiarkan + notifikasi, daftar default kosong; power plan jujur
+  dan dikembalikan saat Auto Boost dimatikan; helper admin path
+  tetap + `--include-recent` dibaca; cache shader tidak dicentang
+  default; label Memory Compression ganda dihapus. Menunggu uji
+  pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

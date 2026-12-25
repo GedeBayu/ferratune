@@ -8,6 +8,15 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- Milestone 49: perbaikan P1 dari review Alpha — Boost menutup
+  aplikasi latar secara sopan (yang menolak dibiarkan + notifikasi,
+  tidak pernah dipaksa; daftar default pengguna baru kosong), power
+  plan jujur (GUID Ultimate Performance standar, kode keluar
+  diperiksa, skema aktif diverifikasi, dikembalikan saat Auto Boost
+  dimatikan di tengah Boost), helper admin hanya memakai path tetap
+  di folder data FerraTune dan benar-benar membaca
+  `--include-recent`, cache shader tidak dicentang default, label
+  Memory Compression ganda dihapus.
 - Milestone 48: perbaikan keamanan RAM & Service Optimizer dari
   review Alpha — backup service ditulis sebelum perubahan pertama
   (gagal menulis = tidak ada yang diubah), restore hanya menghapus

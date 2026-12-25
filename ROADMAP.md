@@ -1,7 +1,6 @@
 # Roadmap FerraTune
 
-Status: milestone 49. Semua modul utama tergabung; installer adalah
-langkah berikutnya menuju v0.1.0 penuh. Urutan bisa berubah setelah
+Status: v0.1.0, rilis penuh pertama. Semua modul utama tergabung. Urutan bisa berubah setelah
 diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 
 ## Selesai
@@ -14,14 +13,15 @@ diskusi, sesuai aturan proyek: diskusi dulu sebelum membangun.
 - [x] RenAccel (RawAccel 1.7), VoiceMixer (Bind menjaga selisih),
       KeyRemapper (keyboard visual 100%, Copilot TAP latch)
 - [x] RAM & Service Optimizer (RAM penuh, service ke Manual + restore,
-      Memory Compression) — menunggu uji pemilik
+      Memory Compression) — teruji pemilik
 - [x] Log diagnostik live di semua tab
 
 ## Berikutnya
 
-- [ ] Installer Inno Setup: instalasi per-pengguna, shortcut Start Menu
+- [x] Installer Inno Setup: instalasi per-pengguna, shortcut Start Menu
       (notifikasi bernama FerraTune), komponen RawAccel opsional
-- [ ] Kunci v0.1.0 sebagai rilis penuh (bukan prerelease)
+- [x] Kunci v0.1.0 sebagai rilis penuh (bukan prerelease)
+- [ ] v0.2 HUD JARVIS x Yukino (rail kaca kiri)
 - [ ] Optimasi CI (cache dependensi dan sebagainya), di akhir
 
 ## Ditunda / dilewati

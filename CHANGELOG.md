@@ -8,6 +8,14 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.1.0: rilis penuh pertama. Installer Inno Setup per-pengguna
+  (tanpa hak admin, shortcut Start Menu, opsi Desktop/autostart,
+  komponen RawAccel opsional diunduh dari rilis resminya, VoiceMeeter
+  tidak dibundel, uninstaller mempertahankan pengaturan kecuali
+  dipilih hapus). Standar UI: kartu TENTANG di Pengaturan, nomor
+  versi tidak ditampilkan di UI, Periksa Pembaruan dua klik (klik
+  pertama catatan pembaruan, klik berikutnya dialog
+  Unduh & Pasang / Nanti Saja).
 - Milestone 49: perbaikan P1 dari review Alpha — Boost menutup
   aplikasi latar secara sopan (yang menolak dibiarkan + notifikasi,
   tidak pernah dipaksa; daftar default pengguna baru kosong), power

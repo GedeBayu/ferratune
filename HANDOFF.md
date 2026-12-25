@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (milestone 49, 2026-12-25)
+## Status terakhir (v0.1.0, 2026-12-25)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -72,16 +72,17 @@ kena batas 403).
   dibiarkan + notifikasi, daftar default kosong; power plan jujur
   dan dikembalikan saat Auto Boost dimatikan; helper admin path
   tetap + `--include-recent` dibaca; cache shader tidak dicentang
-  default; label Memory Compression ganda dihapus. Menunggu uji
-  pemilik.
+  default; label Memory Compression ganda dihapus. Teruji di
+  laptop pemilik 2026-12-25 (berjalan lancar).
+- v0.1.0 (2026-12-25): installer Inno Setup per-pengguna +
+  RawAccel opsional dari rilis resmi + kartu TENTANG + tanpa nomor
+  versi di UI + Periksa Pembaruan dua klik. Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:
 
-1. Installer Inno Setup (instalasi per-pengguna direkomendasikan,
-   shortcut Start Menu agar notifikasi bernama FerraTune, komponen
-   RawAccel opsional satu paket; VoiceMeeter tidak dibundel), lalu kunci
-   v0.1.0 sebagai rilis penuh. Brief di repo pemilik; diskusikan dulu.
+1. v0.2 HUD JARVIS x Yukino (rail kaca kiri terkunci 2026-12-25),
+   sesudah v0.1.0 teruji pemilik.
 2. Optimasi CI di akhir, setelah semua fitur selesai (keputusan pemilik).
 
 ## Mesin target pemilik

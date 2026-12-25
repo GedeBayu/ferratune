@@ -8,6 +8,12 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.1: shell HUD JARVIS x Yukino tahap pertama — rail
+  kapsul kaca kiri dengan medalion Yukino dan ikon squircle modul
+  (nama saat hover), status bar atas, telemetri kanan yang selalu
+  terlihat (CPU/RAM/disk + sparkline), command bar bawah sebagai
+  wadah visual (perintah menyusul di tahap profil). Perilaku semua
+  modul tidak berubah.
 - v0.1.0: rilis penuh pertama. Installer Inno Setup per-pengguna
   (tanpa hak admin, shortcut Start Menu, opsi Desktop/autostart,
   komponen RawAccel opsional diunduh dari rilis resminya, VoiceMeeter

@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (v0.1.0, 2026-12-25)
+## Status terakhir (v0.2.0-alpha.1, 2026-12-26)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -76,7 +76,11 @@ kena batas 403).
   laptop pemilik 2026-12-25 (berjalan lancar).
 - v0.1.0 (2026-12-25): installer Inno Setup per-pengguna +
   RawAccel opsional dari rilis resmi + kartu TENTANG + tanpa nomor
-  versi di UI + Periksa Pembaruan dua klik. Menunggu uji pemilik.
+  versi di UI + Periksa Pembaruan dua klik. Teruji di laptop
+  pemilik 2026-12-26 (installer, Dashboard, Pengaturan/TENTANG).
+- v0.2.0-alpha.1 (2026-12-26, keputusan pemilik: shell dulu, Skor
+  Kesehatan menyusul): rail kapsul kaca + status bar + telemetri
+  kanan + command bar visual. Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

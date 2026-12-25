@@ -505,13 +505,15 @@ impl FerraTuneApp {
                     if elevated {
                         report.merge(cleaner::clean_categories(&admin_ids, &scans, &cancel));
                     } else {
-                        // Elevated helper: allowlisted category IDs only.
-                        let result_path = std::env::temp_dir()
-                            .join(format!("ferratune-clean-{}.json", std::process::id()));
+                        // Elevated helper: allowlisted category IDs only;
+                        // the report lands on FerraTune's fixed data path.
+                        let result_path = crate::config::helper_clean_result_path();
+                        if let Some(path) = &result_path {
+                            let _ = std::fs::remove_file(path);
+                        }
                         let args = format!(
-                            "--helper-clean {} --result \"{}\"{}",
+                            "--helper-clean {}{}",
                             admin_ids.join(","),
-                            result_path.display(),
                             if include_recent {
                                 " --include-recent"
                             } else {
@@ -519,17 +521,19 @@ impl FerraTuneApp {
                             }
                         );
                         if crate::platform::run_elevated(&args) {
-                            if let Ok(json) = std::fs::read_to_string(&result_path) {
-                                if let Ok(helper) = serde_json::from_str::<CleanReport>(&json) {
-                                    report.merge(helper);
+                            if let Some(path) = &result_path {
+                                if let Ok(json) = std::fs::read_to_string(path) {
+                                    if let Ok(helper) = serde_json::from_str::<CleanReport>(&json) {
+                                        report.merge(helper);
+                                    }
                                 }
+                                let _ = std::fs::remove_file(path);
                             }
                         } else {
                             report
                                 .notes
                                 .push("Kategori administrator dilewati (izin ditolak).".into());
                         }
-                        let _ = std::fs::remove_file(&result_path);
                     }
                 }
                 let _ = tx.send(report);
@@ -1599,17 +1603,20 @@ impl FerraTuneApp {
                     ));
                 }
             } else {
-                let path = std::env::temp_dir()
-                    .join(format!("ferratune-startup-{}.json", std::process::id()));
-                let written = serde_json::to_string(&admin)
-                    .map(|json| std::fs::write(&path, json).is_ok())
+                let path = crate::config::helper_startup_request_path();
+                let written = path
+                    .as_ref()
+                    .and_then(|path| {
+                        path.parent()
+                            .map(|parent| std::fs::create_dir_all(parent).ok())
+                            .and_then(|_| serde_json::to_string(&admin).ok())
+                            .map(|json| std::fs::write(path, json).is_ok())
+                    })
                     .unwrap_or(false);
-                let ok = written
-                    && crate::platform::run_elevated(&format!(
-                        "--helper-startup \"{}\"",
-                        path.display()
-                    ));
-                let _ = std::fs::remove_file(&path);
+                let ok = written && crate::platform::run_elevated("--helper-startup");
+                if let Some(path) = &path {
+                    let _ = std::fs::remove_file(path);
+                }
                 if !ok {
                     failed += admin.len();
                     self.startup_status =
@@ -2020,18 +2027,6 @@ impl FerraTuneApp {
                         .color(theme::ACCENT),
                     );
                 }
-                ui.label(
-                    RichText::new(format!(
-                        "[{}] Memory Compression: {}",
-                        if self.ram_compression == "Aktif" {
-                            "OK"
-                        } else {
-                            ".."
-                        },
-                        self.ram_compression
-                    ))
-                    .color(theme::TEXT_DIM),
-                );
                 ui.label(
                     RichText::new("Kandidat service pihak ketiga (Automatic) di luar whitelist:")
                         .color(theme::TEXT_DIM),

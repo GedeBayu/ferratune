@@ -370,10 +370,11 @@ pub fn backup_once(entries: &[StartupEntry]) {
     }
 }
 
-/// Elevated helper: `--helper-startup <request.json>`.
+/// Elevated helper: `--helper-startup` reads the request from
+/// FerraTune's own fixed data path, never a caller-supplied path.
 pub fn helper_main(args: &[String]) -> Option<i32> {
-    let pos = args.iter().position(|a| a == "--helper-startup")?;
-    let path = args.get(pos + 1)?;
+    args.iter().position(|a| a == "--helper-startup")?;
+    let path = crate::config::helper_startup_request_path()?;
     let json = std::fs::read_to_string(path).ok()?;
     let requests: Vec<ToggleRequest> = serde_json::from_str(&json).ok()?;
     // Only machine-scope entries may be toggled through the helper.

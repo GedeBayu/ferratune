@@ -26,14 +26,9 @@ impl Default for Config {
             auto_update_check: true,
             auto_boost: true,
             boost_notify: true,
-            boost_close_apps: vec![
-                "chrome.exe".into(),
-                "msedge.exe".into(),
-                "firefox.exe".into(),
-                "Discord.exe".into(),
-                "Spotify.exe".into(),
-                "Code.exe".into(),
-            ],
+            // Empty by default: the user chooses which apps Boost may
+            // close, so a fresh install never closes anything by itself.
+            boost_close_apps: Vec::new(),
             boost_auto_standby: true,
             boost_clean_webcache: true,
             boost_clean_shader: false,
@@ -93,4 +88,15 @@ pub fn clear_log() {
     if let Some(path) = log_path() {
         let _ = std::fs::write(path, "");
     }
+}
+
+/// Fixed path the elevated clean helper writes its report to. The helper
+/// never accepts a free path argument.
+pub fn helper_clean_result_path() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("FerraTune").join("helper-clean-result.json"))
+}
+
+/// Fixed path the elevated startup helper reads its request from.
+pub fn helper_startup_request_path() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|d| d.join("FerraTune").join("helper-startup-request.json"))
 }

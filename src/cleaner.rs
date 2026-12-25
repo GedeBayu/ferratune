@@ -101,7 +101,9 @@ pub fn categories_with_options(include_recent_temp: bool) -> Vec<Category> {
             name: "Cache shader DirectX",
             description: "Cache shader game/aplikasi; dibuat lagi saat bermain, mungkin ada kompilasi ulang sesaat.",
             admin: false,
-            default_checked: true,
+            // Unchecked by default: clearing it causes shader
+            // recompilation stutter on the next play session.
+            default_checked: false,
             kind: CategoryKind::Files,
             roots: [
                 env_path("LOCALAPPDATA", "D3DSCache"),
@@ -454,31 +456,31 @@ pub fn clean_categories(
     report
 }
 
-/// Elevated helper entry point: `--helper-clean id1,id2 --result <file>`.
-/// Only admin allowlist IDs are accepted; anything else is ignored.
-/// Returns Some(exit_code) when helper mode was requested.
+/// Elevated helper entry point: `--helper-clean id1,id2 [--include-recent]`.
+/// Only admin allowlist IDs are accepted; anything else is ignored. The
+/// report is written to FerraTune's own fixed data path, never to a
+/// caller-supplied path. Returns Some(exit_code) in helper mode.
 pub fn helper_main(args: &[String]) -> Option<i32> {
     let pos = args.iter().position(|a| a == "--helper-clean")?;
     let ids: Vec<String> = args
         .get(pos + 1)
         .map(|s| s.split(',').map(|x| x.to_string()).collect())
         .unwrap_or_default();
-    let result_path = args
-        .iter()
-        .position(|a| a == "--result")
-        .and_then(|i| args.get(i + 1))
-        .cloned();
+    let include_recent = args.iter().any(|a| a == "--include-recent");
 
     let cancel = AtomicBool::new(false);
     let mut report = CleanReport::default();
-    for cat in categories()
+    for cat in categories_with_options(include_recent)
         .into_iter()
         .filter(|c| c.admin && ids.iter().any(|id| id == c.id))
     {
         let scan = scan_category(&cat, &cancel);
         report.merge(delete_files(&cat, &scan.files, &cancel));
     }
-    if let Some(path) = result_path {
+    if let Some(path) = crate::config::helper_clean_result_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
         if let Ok(json) = serde_json::to_string(&report) {
             let _ = std::fs::write(path, json);
         }

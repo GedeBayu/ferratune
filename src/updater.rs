@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// Version of this build. Bump together with each GitHub Release tag
 /// (see docs/RELEASING.md).
-pub const CURRENT_VERSION: &str = "0.1.0-milestone.48";
+pub const CURRENT_VERSION: &str = "0.1.0-milestone.49";
 
 const RELEASES_API: &str = "https://api.github.com/repos/GedeBayu/ferratune/releases?per_page=10";
 

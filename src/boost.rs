@@ -15,7 +15,8 @@ pub fn valorant_running() -> bool {
             .eq_ignore_ascii_case(GAME_PROCESS)
     })
 }
-pub const ULTIMATE_PLAN: &str = "01001011-0100-1111-0101-001188888883";
+/// Standard Windows Ultimate Performance scheme GUID.
+pub const ULTIMATE_PLAN: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
 pub const HIGH_PLAN: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 
 /// Known background apps offered for auto-close, detected live.
@@ -61,7 +62,11 @@ fn hidden_command(program: &str, args: &[&str]) -> Option<String> {
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
-    Some(String::from_utf8_lossy(&out.stdout).to_string())
+    if out.status.success() {
+        Some(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        None
+    }
 }
 
 #[cfg(windows)]
@@ -80,7 +85,13 @@ pub fn current_power_plan() -> Option<String> {
 
 #[cfg(windows)]
 pub fn set_power_plan(guid: &str) -> bool {
-    hidden_command("powercfg", &["/setactive", guid]).is_some()
+    if hidden_command("powercfg", &["/setactive", guid]).is_none() {
+        return false;
+    }
+    // Honest check: the active scheme must actually be the requested one.
+    current_power_plan()
+        .map(|active| active.eq_ignore_ascii_case(guid))
+        .unwrap_or(false)
 }
 
 #[cfg(not(windows))]
@@ -214,25 +225,104 @@ pub fn full_ram_clean() -> bool {
     false
 }
 
-/// Close selected background apps; returns display names actually closed.
-pub fn close_apps(selected: &[String]) -> Vec<String> {
+pub struct CloseOutcome {
+    pub closed: Vec<String>,
+    pub refused: Vec<String>,
+}
+
+fn display_name(exe: &str) -> String {
+    KNOWN_APPS
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(exe))
+        .map(|(_, display)| display.to_string())
+        .unwrap_or_else(|| exe.to_string())
+}
+
+/// Gracefully close selected background apps by asking their windows to
+/// close (like clicking the X button). Apps that refuse or keep running
+/// in the background are left alone and reported, never force-killed,
+/// so unsaved work is not lost.
+#[cfg(windows)]
+pub fn close_apps(selected: &[String]) -> CloseOutcome {
+    use std::collections::HashMap;
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
+    };
+
     let mut sys = sysinfo::System::new();
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    let mut closed: Vec<String> = Vec::new();
+    // pid -> display name for every selected process currently running.
+    let mut targets: HashMap<u32, String> = HashMap::new();
     for proc_ in sys.processes().values() {
         let name = proc_.name().to_string_lossy().to_string();
-        if selected.iter().any(|s| s.eq_ignore_ascii_case(&name)) && proc_.kill() {
-            let display = KNOWN_APPS
-                .iter()
-                .find(|(exe, _)| exe.eq_ignore_ascii_case(&name))
-                .map(|(_, d)| d.to_string())
-                .unwrap_or(name);
-            if !closed.contains(&display) {
-                closed.push(display);
-            }
+        if selected.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+            targets.insert(proc_.pid().as_u32(), display_name(&name));
         }
     }
-    closed
+    if targets.is_empty() {
+        return CloseOutcome {
+            closed: Vec::new(),
+            refused: Vec::new(),
+        };
+    }
+
+    struct EnumState {
+        pids: Vec<u32>,
+    }
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let state = &*(lparam.0 as *const EnumState);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if state.pids.contains(&pid) && IsWindowVisible(hwnd).as_bool() {
+            let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        BOOL(1)
+    }
+    let state = EnumState {
+        pids: targets.keys().copied().collect(),
+    };
+    unsafe {
+        let _ = EnumWindows(Some(enum_proc), LPARAM(&state as *const _ as isize));
+    }
+
+    // Give apps up to 5 seconds to close on their own terms.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let remaining: Vec<u32> = targets
+            .keys()
+            .copied()
+            .filter(|pid| sys.process(sysinfo::Pid::from_u32(*pid)).is_some())
+            .collect();
+        if remaining.is_empty() || std::time::Instant::now() >= deadline {
+            let mut closed: Vec<String> = Vec::new();
+            let mut refused: Vec<String> = Vec::new();
+            for (pid, display) in &targets {
+                let list = if remaining.contains(pid) {
+                    &mut refused
+                } else {
+                    &mut closed
+                };
+                if !list.contains(display) {
+                    list.push(display.clone());
+                }
+            }
+            // An app with any process left counts as refused, not closed.
+            closed.retain(|display| !refused.contains(display));
+            return CloseOutcome { closed, refused };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
+#[cfg(not(windows))]
+pub fn close_apps(selected: &[String]) -> CloseOutcome {
+    CloseOutcome {
+        closed: Vec::new(),
+        refused: selected.iter().map(|exe| display_name(exe)).collect(),
+    }
 }
 
 /// Delete Valorant webcache (and optionally shader cache via cleaner).
@@ -319,6 +409,19 @@ pub fn spawn_watcher() {
                     std::process::exit(0);
                 }
                 if !config.auto_boost {
+                    if active {
+                        active = false;
+                        BOOST_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+                        if let Some(plan) = prev_plan.take() {
+                            set_power_plan(&plan);
+                        }
+                        set_timer_resolution(false);
+                        notify(
+                            config.boost_notify,
+                            "Boost dihentikan",
+                            "Auto Boost dimatikan, pengaturan dikembalikan.",
+                        );
+                    }
                     continue;
                 }
                 let mut sys = sysinfo::System::new();
@@ -348,12 +451,22 @@ pub fn spawn_watcher() {
                         "Valorant terdeteksi",
                         "Boost aktif: power plan performa dan timer 1 ms diterapkan.",
                     );
-                    let closed = close_apps(&config.boost_close_apps);
-                    if !closed.is_empty() {
+                    let outcome = close_apps(&config.boost_close_apps);
+                    if !outcome.closed.is_empty() {
                         notify(
                             notify_on,
                             "Aplikasi latar ditutup",
-                            &format!("Ditutup: {}", closed.join(", ")),
+                            &format!("Ditutup: {}", outcome.closed.join(", ")),
+                        );
+                    }
+                    if !outcome.refused.is_empty() {
+                        notify(
+                            notify_on,
+                            "Aplikasi tidak ditutup",
+                            &format!(
+                                "Masih berjalan (tidak dipaksa): {}",
+                                outcome.refused.join(", ")
+                            ),
                         );
                     }
                     if config.boost_clean_webcache || config.boost_clean_shader {
@@ -408,4 +521,22 @@ pub fn spawn_watcher() {
             }
         })
         .expect("spawn boost watcher");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ultimate_plan_is_standard_windows_guid() {
+        assert_eq!(ULTIMATE_PLAN, "e9a42b02-d5df-448d-aa00-03f14749eb61");
+        assert_eq!(HIGH_PLAN, "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+    }
+
+    #[test]
+    fn display_names_resolve_known_apps() {
+        assert_eq!(display_name("chrome.exe"), "Google Chrome");
+        assert_eq!(display_name("Code.exe"), "VS Code");
+        assert_eq!(display_name("unknown.exe"), "unknown.exe");
+    }
 }

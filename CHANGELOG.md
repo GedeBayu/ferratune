@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.3: Skor Kesehatan di Dashboard — inti arc-reactor,
+  formula ketat transparan (RAM, single-channel, disk, CPU, uptime,
+  aplikasi terberat), rincian pengurang bisa dibuka, rekomendasi
+  dengan tombol ke modul terkait, tombol BOOST.
 - v0.2.0-alpha.2: perbaikan tumpang tindih shell HUD dari
   screenshot pemilik — margin luar panel kaca dihilangkan, rail dan
   telemetri tidak lagi menimpa panggung tengah, command bar ringkas.

@@ -71,6 +71,7 @@ pub struct FerraTuneApp {
     installing_update: bool,
     install_rx: Option<Receiver<Result<(), String>>>,
     notes_expanded: bool,
+    update_confirm: bool,
     include_recent_temp: bool,
     cleaner_subtab: usize, // 0 = pembersih, 1 = analisis ruang disk
     drive_selected: Option<String>,
@@ -201,6 +202,7 @@ impl FerraTuneApp {
             installing_update: false,
             install_rx: None,
             notes_expanded: false,
+            update_confirm: false,
             include_recent_temp: false,
             cleaner_subtab: 0,
             drive_selected: None,
@@ -299,7 +301,8 @@ impl FerraTuneApp {
                 self.checking_update = false;
                 match result {
                     Ok(Some(release)) => {
-                        self.update_status = Some(format!("Pembaruan tersedia: {}", release.name));
+                        self.update_status = Some("Pembaruan tersedia.".into());
+                        self.notes_expanded = true;
                         self.update_available = Some(release);
                     }
                     Ok(None) => {
@@ -3537,11 +3540,6 @@ impl FerraTuneApp {
         theme::glass_card().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("Pembaruan").strong().color(theme::TEXT));
-            ui.label(
-                RichText::new(format!("Versi saat ini: {}", updater::CURRENT_VERSION))
-                    .small()
-                    .color(theme::TEXT_DIM),
-            );
             let mut auto = self.config.auto_update_check;
             if ui
                 .checkbox(&mut auto, "Periksa pembaruan otomatis saat aplikasi dibuka")
@@ -3591,16 +3589,8 @@ impl FerraTuneApp {
                             RichText::new("Mengunduh & memasang… aplikasi akan membuka ulang.")
                                 .color(theme::TEXT),
                         );
-                    } else if ui.button("Unduh & pasang pembaruan").clicked() {
-                        self.installing_update = true;
-                        let (tx, rx) = std::sync::mpsc::channel();
-                        self.install_rx = Some(rx);
-                        std::thread::Builder::new()
-                            .name("ferratune-update-install".into())
-                            .spawn(move || {
-                                let _ = tx.send(updater::download_and_install(&release));
-                            })
-                            .expect("spawn update install");
+                    } else if ui.button("Unduh & Pasang").clicked() {
+                        self.update_confirm = true;
                     }
                 });
                 ui.label(
@@ -3610,6 +3600,79 @@ impl FerraTuneApp {
                     .small()
                     .color(theme::TEXT_DIM),
                 );
+            }
+        });
+        // Dialog konfirmasi unduh pembaruan (klik kedua).
+        if self.update_confirm {
+            if let Some(release) = self.update_available.clone() {
+                let mut open = true;
+                egui::Window::new("Pembaruan tersedia")
+                    .collapsible(false)
+                    .resizable(false)
+                    .open(&mut open)
+                    .show(ui.ctx(), |ui| {
+                        ui.label(
+                            RichText::new(
+                                "Unduh dan pasang pembaruan sekarang? Aplikasi akan membuka ulang.",
+                            )
+                            .color(theme::TEXT),
+                        );
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui.button("Unduh & Pasang").clicked() {
+                                self.update_confirm = false;
+                                self.installing_update = true;
+                                let (tx, rx) = std::sync::mpsc::channel();
+                                self.install_rx = Some(rx);
+                                std::thread::Builder::new()
+                                    .name("ferratune-update-install".into())
+                                    .spawn(move || {
+                                        let _ = tx.send(updater::download_and_install(&release));
+                                    })
+                                    .expect("spawn update install");
+                            }
+                            if ui.button("Nanti Saja").clicked() {
+                                self.update_confirm = false;
+                            }
+                        });
+                    });
+                if !open {
+                    self.update_confirm = false;
+                }
+            } else {
+                self.update_confirm = false;
+            }
+        }
+        ui.add_space(10.0);
+
+        // Tentang
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("TENTANG").strong().color(theme::TEXT));
+            ui.add_space(4.0);
+            for (label, value, url) in [
+                ("GitHub", "GedeBayu", "https://github.com/GedeBayu"),
+                (
+                    "Email",
+                    "buatanaksekolah@gmail.com",
+                    "mailto:buatanaksekolah@gmail.com",
+                ),
+            ] {
+                let row = ui.horizontal(|ui| {
+                    ui.label(RichText::new(label).color(theme::TEXT));
+                    ui.label(RichText::new(value).small().color(theme::TEXT_DIM));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new("›").color(theme::ACCENT));
+                    });
+                });
+                if row
+                    .response
+                    .interact(egui::Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
             }
         });
         ui.add_space(10.0);

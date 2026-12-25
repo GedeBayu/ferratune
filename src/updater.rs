@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 /// Version of this build. Bump together with each GitHub Release tag
 /// (see docs/RELEASING.md).
-pub const CURRENT_VERSION: &str = "0.1.0-milestone.49";
+pub const CURRENT_VERSION: &str = "0.1.0";
 
 const RELEASES_API: &str = "https://api.github.com/repos/GedeBayu/ferratune/releases?per_page=10";
 
@@ -27,6 +27,8 @@ pub struct Asset {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Release {
     pub tag_name: String,
+    // Part of the GitHub API payload; not shown in the UI.
+    #[allow(dead_code)]
     pub name: String,
     pub body: Option<String>,
     pub assets: Vec<Asset>,

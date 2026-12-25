@@ -1,4 +1,4 @@
-//! Thin platform wrappers. Everything here is read-only in milestone 1.
+//! Thin platform wrappers.
 
 #[derive(Debug, Clone, Default)]
 pub struct GpuInfo {
@@ -412,3 +412,41 @@ pub fn install_close_to_tray() {
 
 #[cfg(not(windows))]
 pub fn install_close_to_tray() {}
+
+/// Open a URL with the OS default handler (browser / mail app).
+/// egui's open_url is a no-op in this native build, so go through
+/// ShellExecute directly. Only http(s) and mailto are accepted.
+#[cfg(windows)]
+pub fn open_url(url: &str) -> bool {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+        return false;
+    }
+    let verb = HSTRING::from("open");
+    let file = HSTRING::from(url);
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecuteW returns a pseudo-HINSTANCE > 32 on success.
+    result.0 as usize > 32
+}
+
+#[cfg(not(windows))]
+pub fn open_url(url: &str) -> bool {
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+        return false;
+    }
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .is_ok()
+}

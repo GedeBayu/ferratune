@@ -3791,20 +3791,45 @@ impl FerraTuneApp {
                     "mailto:buatanaksekolah@gmail.com",
                 ),
             ] {
-                let row = ui.horizontal(|ui| {
-                    ui.label(RichText::new(label).color(theme::TEXT));
-                    ui.label(RichText::new(value).small().color(theme::TEXT_DIM));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("›").color(theme::ACCENT));
-                    });
-                });
-                if row
-                    .response
-                    .interact(egui::Sense::click())
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 36.0),
+                    egui::Sense::click(),
+                );
+                let painter = ui.painter();
+                if response.hovered() {
+                    painter.rect_filled(
+                        rect,
+                        12.0,
+                        Color32::from_rgba_unmultiplied(127, 212, 255, 28),
+                    );
+                }
+                painter.text(
+                    egui::pos2(rect.left() + 6.0, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    egui::FontId::proportional(15.0),
+                    theme::TEXT,
+                );
+                painter.text(
+                    egui::pos2(rect.left() + 86.0, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    value,
+                    egui::FontId::proportional(13.0),
+                    theme::TEXT_DIM,
+                );
+                painter.text(
+                    egui::pos2(rect.right() - 10.0, rect.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    "›",
+                    egui::FontId::proportional(18.0),
+                    theme::ACCENT,
+                );
+                if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked()
+                    && !crate::platform::open_url(url)
                 {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    log_line(&format!("Gagal membuka tautan Tentang: {url}"));
                 }
             }
         });

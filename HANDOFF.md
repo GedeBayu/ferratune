@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (v0.2.0-alpha.1, 2026-12-26)
+## Status terakhir (v0.2.0-alpha.2, 2026-12-26)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -80,7 +80,9 @@ kena batas 403).
   pemilik 2026-12-26 (installer, Dashboard, Pengaturan/TENTANG).
 - v0.2.0-alpha.1 (2026-12-26, keputusan pemilik: shell dulu, Skor
   Kesehatan menyusul): rail kapsul kaca + status bar + telemetri
-  kanan + command bar visual. Menunggu uji pemilik.
+  kanan + command bar visual. Teruji pemilik 2026-12-26 (mantap,
+  tapi panel tumpang tindih) — diperbaiki di alpha.2, menunggu
+  uji ulang.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

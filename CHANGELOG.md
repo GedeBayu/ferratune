@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.2: perbaikan tumpang tindih shell HUD dari
+  screenshot pemilik — margin luar panel kaca dihilangkan, rail dan
+  telemetri tidak lagi menimpa panggung tengah, command bar ringkas.
 - v0.2.0-alpha.1: shell HUD JARVIS x Yukino tahap pertama — rail
   kapsul kaca kiri dengan medalion Yukino dan ikon squircle modul
   (nama saat hover), status bar atas, telemetri kanan yang selalu

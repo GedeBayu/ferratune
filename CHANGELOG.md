@@ -13,7 +13,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
   (nama saat hover), status bar atas, telemetri kanan yang selalu
   terlihat (CPU/RAM/disk + sparkline), command bar bawah sebagai
   wadah visual (perintah menyusul di tahap profil). Perilaku semua
-  modul tidak berubah.
+  modul tidak berubah. Perbaikan: baris TENTANG (GitHub/Email) kini
+  benar-benar membuka tautan lewat handler bawaan Windows; area
+  klik selebar baris dengan sorotan hover.
 - v0.1.0: rilis penuh pertama. Installer Inno Setup per-pengguna
   (tanpa hak admin, shortcut Start Menu, opsi Desktop/autostart,
   komponen RawAccel opsional diunduh dari rilis resminya, VoiceMeeter

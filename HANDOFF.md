@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (v0.2.0-alpha.3, 2026-12-26)
+## Status terakhir (v0.2.0-alpha.4, 2026-12-27)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -84,7 +84,9 @@ kena batas 403).
   tapi panel tumpang tindih) — diperbaiki di alpha.2, menunggu
   uji ulang, lolos ("Bagus").
 - v0.2.0-alpha.3 (2026-12-26): Skor Kesehatan formula ketat pilihan
-  pemilik + rekomendasi beraksi. Menunggu uji pemilik.
+  pemilik + rekomendasi beraksi. Teruji pemilik 2026-12-27: skor 92 persis.
+- v0.2.0-alpha.4 (2026-12-27): profil skenario otomatis pilihan pemilik.
+  Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

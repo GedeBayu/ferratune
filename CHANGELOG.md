@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.4: profil skenario otomatis — Mode Valorant (Valorant),
+  Mode Kuliah (Revit/SketchUp, daftar tutup sopan terpisah), Mode Santai
+  manual, saklar Profil Otomatis, tombol manual di Dashboard.
 - v0.2.0-alpha.3: Skor Kesehatan di Dashboard — inti arc-reactor,
   formula ketat transparan (RAM, single-channel, disk, CPU, uptime,
   aplikasi terberat), rincian pengurang bisa dibuka, rekomendasi

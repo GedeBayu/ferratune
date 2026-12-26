@@ -15,6 +15,8 @@ pub struct Config {
     pub boost_auto_standby: bool,
     pub boost_clean_webcache: bool,
     pub boost_clean_shader: bool,
+    pub profiles_auto: bool,
+    pub kuliah_close_apps: Vec<String>,
 }
 
 impl Default for Config {
@@ -32,6 +34,8 @@ impl Default for Config {
             boost_auto_standby: true,
             boost_clean_webcache: true,
             boost_clean_shader: false,
+            profiles_auto: true,
+            kuliah_close_apps: Vec::new(),
         }
     }
 }

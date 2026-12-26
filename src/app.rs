@@ -1053,6 +1053,60 @@ impl FerraTuneApp {
         });
         ui.add_space(10.0);
 
+        // Scenario profiles: automatic by trigger app, manual buttons too.
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("PROFIL SKENARIO")
+                        .small()
+                        .strong()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .checkbox(&mut self.config.profiles_auto, "Profil Otomatis")
+                        .changed()
+                    {
+                        self.config.save();
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            let active = boost::PROFILE_ACTIVE.load(std::sync::atomic::Ordering::Relaxed);
+            ui.horizontal(|ui| {
+                for (id, label) in [(1u8, "Mode Valorant"), (2, "Mode Kuliah"), (3, "Mode Santai")] {
+                    let is_active = active == id || (id == 3 && active == 0);
+                    let text = if is_active {
+                        RichText::new(label).strong().color(theme::ACCENT)
+                    } else {
+                        RichText::new(label).color(theme::TEXT)
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(text)
+                                .min_size(Vec2::new(140.0, 36.0))
+                                .corner_radius(18),
+                        )
+                        .clicked()
+                    {
+                        boost::request_profile(id);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(match active {
+                    1 => "Aktif: Mode Valorant. Power plan performa diterapkan.",
+                    2 => "Aktif: Mode Kuliah. Power plan performa diterapkan.",
+                    _ => "Aktif: Mode Santai. Valorant, Revit, atau SketchUp terbuka akan menyalakan profilnya bila Profil Otomatis menyala.",
+                })
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+        });
+        ui.add_space(10.0);
+
         let width = ui.available_width();
         let cols = if width > 760.0 { 2 } else { 1 };
         let card_w = (width - 10.0 * (cols as f32 - 1.0)) / cols as f32;
@@ -2207,6 +2261,38 @@ impl FerraTuneApp {
                         } else {
                             self.config
                                 .boost_close_apps
+                                .retain(|a| !a.eq_ignore_ascii_case(exe));
+                        }
+                        self.config.save();
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    RichText::new("Mode Kuliah — aplikasi yang ditutup sopan")
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(
+                    RichText::new("Menyala otomatis saat Revit atau SketchUp terbuka. Kosong berarti tidak ada yang ditutup.")
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.add_space(4.0);
+                for (exe, display) in boost::KNOWN_APPS {
+                    let mut checked = self
+                        .config
+                        .kuliah_close_apps
+                        .iter()
+                        .any(|a| a.eq_ignore_ascii_case(exe));
+                    if ui.checkbox(&mut checked, display).changed() {
+                        if checked {
+                            self.config.kuliah_close_apps.push(exe.to_string());
+                        } else {
+                            self.config
+                                .kuliah_close_apps
                                 .retain(|a| !a.eq_ignore_ascii_case(exe));
                         }
                         self.config.save();

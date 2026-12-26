@@ -380,6 +380,16 @@ fn delete_contents(dir: &std::path::Path) -> (usize, u64) {
 }
 
 pub static BOOST_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Active scenario profile: 0 none, 1 Valorant, 2 Kuliah.
+pub static PROFILE_ACTIVE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Manual profile request from the UI: 0 none, 1 Valorant, 2 Kuliah, 3 Santai.
+static PROFILE_REQUEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn request_profile(profile: u8) {
+    PROFILE_REQUEST.store(profile, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub const KULIAH_PROCESSES: [&str; 2] = ["Revit.exe", "SketchUp.exe"];
 static QUIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[allow(dead_code)]
@@ -393,14 +403,16 @@ pub fn spawn_watcher() {
     std::thread::Builder::new()
         .name("ferratune-boost-watcher".into())
         .spawn(|| {
-            let mut active = false;
+            // 0 none, 1 Valorant, 2 Kuliah.
+            let mut profile: u8 = 0;
+            let mut manual = false;
             let mut prev_plan: Option<String> = None;
             let mut last_standby: Option<std::time::Instant> = None;
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(2));
                 let config = crate::config::Config::load();
                 if QUIT_REQUESTED.load(std::sync::atomic::Ordering::Relaxed) {
-                    if active {
+                    if profile != 0 {
                         if let Some(plan) = prev_plan.take() {
                             set_power_plan(&plan);
                         }
@@ -408,97 +420,128 @@ pub fn spawn_watcher() {
                     }
                     std::process::exit(0);
                 }
-                if !config.auto_boost {
-                    if active {
-                        active = false;
-                        BOOST_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+                let mut sys = sysinfo::System::new();
+                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+                sys.refresh_memory();
+                let running = |name: &str| {
+                    sys.processes()
+                        .values()
+                        .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
+                };
+                let game = running(GAME_PROCESS);
+                let kuliah = KULIAH_PROCESSES.iter().any(|n| running(n));
+
+                // Desired profile: manual request wins this cycle, then
+                // automatic triggers (Valorant beats Kuliah).
+                let request = PROFILE_REQUEST.swap(0, std::sync::atomic::Ordering::Relaxed);
+                let mut desired = profile;
+                let mut desired_manual = manual;
+                if request == 3 {
+                    desired = 0;
+                    desired_manual = false;
+                } else if request == 1 || request == 2 {
+                    desired = request;
+                    desired_manual = true;
+                } else if !manual {
+                    if game && config.auto_boost && config.profiles_auto {
+                        desired = 1;
+                    } else if kuliah && config.profiles_auto {
+                        desired = 2;
+                    } else {
+                        desired = 0;
+                    }
+                }
+
+                if desired != profile {
+                    // Leave the old profile first.
+                    if profile != 0 {
                         if let Some(plan) = prev_plan.take() {
                             set_power_plan(&plan);
                         }
                         set_timer_resolution(false);
+                        if profile == 1 {
+                            let store = crate::renaccel::load_store();
+                            if store.auto_switch {
+                                let (ok, msg) =
+                                    crate::renaccel::apply_profile(&store.desktop_profile.clone());
+                                crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
+                            }
+                        }
                         notify(
                             config.boost_notify,
-                            "Boost dihentikan",
-                            "Auto Boost dimatikan, pengaturan dikembalikan.",
+                            if profile == 1 {
+                                "Boost selesai"
+                            } else {
+                                "Mode Kuliah selesai"
+                            },
+                            "Pengaturan dikembalikan.",
                         );
                     }
-                    continue;
-                }
-                let mut sys = sysinfo::System::new();
-                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-                sys.refresh_memory();
-                let game = sys.processes().values().any(|p| {
-                    p.name()
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(GAME_PROCESS)
-                });
-                if game && !active {
-                    active = true;
-                    BOOST_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
-                    prev_plan = current_power_plan();
-                    if !set_power_plan(ULTIMATE_PLAN) {
-                        set_power_plan(HIGH_PLAN);
-                    }
-                    set_timer_resolution(true);
-                    let store = crate::renaccel::load_store();
-                    if store.auto_switch {
-                        let (ok, msg) = crate::renaccel::apply_profile(&store.game_profile.clone());
-                        crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
-                    }
-                    let notify_on = config.boost_notify;
-                    notify(
-                        notify_on,
-                        "Valorant terdeteksi",
-                        "Boost aktif: power plan performa dan timer 1 ms diterapkan.",
-                    );
-                    let outcome = close_apps(&config.boost_close_apps);
-                    if !outcome.closed.is_empty() {
+                    profile = desired;
+                    manual = desired_manual && profile != 0;
+                    PROFILE_ACTIVE.store(profile, std::sync::atomic::Ordering::Relaxed);
+                    BOOST_ACTIVE.store(profile == 1, std::sync::atomic::Ordering::Relaxed);
+                    if profile != 0 {
+                        prev_plan = current_power_plan();
+                        if !set_power_plan(ULTIMATE_PLAN) {
+                            set_power_plan(HIGH_PLAN);
+                        }
+                        set_timer_resolution(true);
+                        if profile == 1 {
+                            let store = crate::renaccel::load_store();
+                            if store.auto_switch {
+                                let (ok, msg) =
+                                    crate::renaccel::apply_profile(&store.game_profile.clone());
+                                crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
+                            }
+                        }
                         notify(
-                            notify_on,
-                            "Aplikasi latar ditutup",
-                            &format!("Ditutup: {}", outcome.closed.join(", ")),
+                            config.boost_notify,
+                            if profile == 1 {
+                                "Mode Valorant aktif"
+                            } else {
+                                "Mode Kuliah aktif"
+                            },
+                            "Power plan performa dan timer 1 ms diterapkan.",
                         );
+                        let close_list = if profile == 1 {
+                            &config.boost_close_apps
+                        } else {
+                            &config.kuliah_close_apps
+                        };
+                        let outcome = close_apps(close_list);
+                        if !outcome.closed.is_empty() {
+                            notify(
+                                config.boost_notify,
+                                "Aplikasi latar ditutup",
+                                &format!("Ditutup: {}", outcome.closed.join(", ")),
+                            );
+                        }
+                        if !outcome.refused.is_empty() {
+                            notify(
+                                config.boost_notify,
+                                "Aplikasi tidak ditutup",
+                                &format!(
+                                    "Masih berjalan (tidak dipaksa): {}",
+                                    outcome.refused.join(", ")
+                                ),
+                            );
+                        }
+                        if profile == 1
+                            && (config.boost_clean_webcache || config.boost_clean_shader)
+                        {
+                            let (files, bytes) = clean_caches(config.boost_clean_shader);
+                            notify(
+                                config.boost_notify,
+                                "Cache Cleaner Selesai",
+                                &format!(
+                                    "{files} file dihapus ({} dibebaskan).",
+                                    crate::system_info::fmt_bytes(bytes)
+                                ),
+                            );
+                        }
                     }
-                    if !outcome.refused.is_empty() {
-                        notify(
-                            notify_on,
-                            "Aplikasi tidak ditutup",
-                            &format!(
-                                "Masih berjalan (tidak dipaksa): {}",
-                                outcome.refused.join(", ")
-                            ),
-                        );
-                    }
-                    if config.boost_clean_webcache || config.boost_clean_shader {
-                        let (files, bytes) = clean_caches(config.boost_clean_shader);
-                        notify(
-                            notify_on,
-                            "Cache Cleaner Selesai",
-                            &format!(
-                                "{files} file dihapus ({} dibebaskan).",
-                                crate::system_info::fmt_bytes(bytes)
-                            ),
-                        );
-                    }
-                } else if !game && active {
-                    active = false;
-                    BOOST_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
-                    if let Some(plan) = prev_plan.take() {
-                        set_power_plan(&plan);
-                    }
-                    set_timer_resolution(false);
-                    let store = crate::renaccel::load_store();
-                    if store.auto_switch {
-                        let (ok, msg) =
-                            crate::renaccel::apply_profile(&store.desktop_profile.clone());
-                        crate::config::log_line(&format!("RenAccel auto: {msg} ({ok})"));
-                    }
-                    notify(
-                        config.boost_notify,
-                        "Boost selesai",
-                        "Valorant ditutup, pengaturan dikembalikan.",
-                    );
-                } else if game && active && config.boost_auto_standby {
+                } else if profile == 1 && game && config.boost_auto_standby {
                     let total = sys.total_memory();
                     let pct = (sys.used_memory() * 100).checked_div(total).unwrap_or(0);
                     let cooled = last_standby

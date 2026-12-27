@@ -697,7 +697,9 @@ impl eframe::App for FerraTuneApp {
                 } else if self.config.tab == 5 {
                     self.voicemixer_tab(ui);
                 } else if self.config.tab == 6 {
-                    self.keyremapper_tab(ui);
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        self.keyremapper_tab(ui);
+                    });
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
@@ -3504,9 +3506,9 @@ impl FerraTuneApp {
             );
         });
         ui.add_space(8.0);
-        ui.columns(2, |cols| {
-            // Mapping sederhana
-            theme::glass_card().show(&mut cols[0], |ui| {
+        {
+            // Mapping sederhana (full width, stacked: two columns overflowed)
+            theme::glass_card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
                     RichText::new("MAPPING SEDERHANA (1 TOMBOL KE 1 TOMBOL)")
@@ -3580,21 +3582,22 @@ impl FerraTuneApp {
                             ));
                         } else {
                             self.remap_error.clear();
-                        self.remap.simple_mappings.push(KeyMapping {
-                            from: self.remap_simple_from.trim().to_string(),
-                            to: self.remap_simple_to.trim().to_string(),
-                            enabled: true,
-                        });
-                        self.remap_simple_from.clear();
-                        self.remap_simple_to.clear();
-                        changed = true;
-                        ui.ctx().memory_mut(|m| m.surrender_focus(egui::Id::NULL));
+                            self.remap.simple_mappings.push(KeyMapping {
+                                from: self.remap_simple_from.trim().to_string(),
+                                to: self.remap_simple_to.trim().to_string(),
+                                enabled: true,
+                            });
+                            self.remap_simple_from.clear();
+                            self.remap_simple_to.clear();
+                            changed = true;
+                            ui.ctx().memory_mut(|m| m.surrender_focus(egui::Id::NULL));
                         }
                     }
                 });
             });
+            ui.add_space(8.0);
             // Mapping kombinasi
-            theme::glass_card().show(&mut cols[1], |ui| {
+            theme::glass_card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
                     RichText::new("MAPPING KOMBINASI (1 TOMBOL KE KOMBINASI)")
@@ -3715,7 +3718,7 @@ impl FerraTuneApp {
                     }
                 });
             });
-        });
+        }
         if let Some(target) = self.remap_keyboard_target {
             let mut open = true;
             let mut picked: Option<String> = None;

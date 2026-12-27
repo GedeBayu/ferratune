@@ -211,9 +211,9 @@ mod win {
         }
     }
 
-    pub fn delete_reg_key(hive: &str, subkey: &str) -> bool {
+    pub fn delete_reg_key(hive: &str, subkey: &str) -> Result<(), String> {
         if !is_safe_reg_subkey(subkey) {
-            return false;
+            return Err("subkey ditolak daftar aman".into());
         }
         // Backup first via reg.exe export.
         if let Some(dir) = dirs::data_local_dir().map(|d| d.join("FerraTune").join("RegBackups")) {
@@ -242,17 +242,21 @@ mod win {
         };
         // Delete the leaf under its parent.
         let Some((parent, leaf)) = subkey.rsplit_once('\\') else {
-            return false;
+            return Err("path registry tidak valid".into());
         };
         let Some(parent_key) = open(root, parent, KEY_WRITE) else {
-            return false;
+            return Err("induk key tidak bisa dibuka (izin/tidak ada)".into());
         };
         let hleaf = HSTRING::from(leaf);
-        let ok = unsafe { RegDeleteTreeW(parent_key, PCWSTR(hleaf.as_ptr())) == ERROR_SUCCESS };
+        let code = unsafe { RegDeleteTreeW(parent_key, PCWSTR(hleaf.as_ptr())) };
         unsafe {
             let _ = RegCloseKey(parent_key);
         }
-        ok
+        if code == ERROR_SUCCESS {
+            Ok(())
+        } else {
+            Err(format!("RegDeleteTreeW gagal, kode {}", code.0))
+        }
     }
 }
 
@@ -411,8 +415,12 @@ pub fn purge_remnants(selected: &[Remnant]) -> (usize, usize) {
     let mut done = 0;
     let mut failed = 0;
     for remnant in selected {
-        let ok = if remnant.kind == "folder" {
-            crate::platform::move_to_recycle_bin(std::path::Path::new(&remnant.label))
+        let result: Result<(), String> = if remnant.kind == "folder" {
+            if crate::platform::move_to_recycle_bin(std::path::Path::new(&remnant.label)) {
+                Ok(())
+            } else {
+                Err("gagal pindah ke Recycle Bin".into())
+            }
         } else if let Some((hive, subkey)) = remnant.label.split_once('\\') {
             #[cfg(windows)]
             {
@@ -421,20 +429,22 @@ pub fn purge_remnants(selected: &[Remnant]) -> (usize, usize) {
             #[cfg(not(windows))]
             {
                 let _ = (hive, subkey);
-                false
+                Err("hanya Windows".into())
             }
         } else {
-            false
+            Err("label tidak dikenal".into())
         };
-        if ok {
-            done += 1;
-        } else {
-            failed += 1;
+        match &result {
+            Ok(()) => done += 1,
+            Err(_) => failed += 1,
         }
         crate::config::log_line(&format!(
             "DeepUninstaller remnant {}: {}",
             remnant.label,
-            if ok { "purged" } else { "failed" }
+            match &result {
+                Ok(()) => "purged".to_string(),
+                Err(e) => format!("failed ({e}) — needs_manual_check"),
+            }
         ));
     }
     (done, failed)

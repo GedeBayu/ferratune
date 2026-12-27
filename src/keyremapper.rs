@@ -75,6 +75,8 @@ pub struct Engine {
     simple_active: HashSet<i32>,
     combo_map: HashMap<i32, Vec<i32>>,
     combo_active: HashSet<i32>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    combo_last: HashMap<i32, u64>,
     win_pending: bool,
     shift_pending: bool,
     win_flushed: bool,
@@ -95,6 +97,7 @@ impl Engine {
             simple_active: HashSet::new(),
             combo_map: HashMap::new(),
             combo_active: HashSet::new(),
+            combo_last: HashMap::new(),
             win_pending: false,
             shift_pending: false,
             win_flushed: false,
@@ -484,7 +487,14 @@ mod win {
                             true
                         } else if let Some(combo) = st.combo_map.get(&(kb.vkCode as i32)).cloned() {
                             if is_down {
-                                if st.combo_active.insert(kb.vkCode as i32) {
+                                let now = unsafe { GetTickCount64() };
+                                let debounced = st
+                                    .combo_last
+                                    .get(&(kb.vkCode as i32))
+                                    .map(|t| now.saturating_sub(*t) < 350)
+                                    .unwrap_or(false);
+                                if !debounced && st.combo_active.insert(kb.vkCode as i32) {
+                                    st.combo_last.insert(kb.vkCode as i32, now);
                                     crate::config::log_line(&format!(
                                         "KeyRemapper: kombinasi dari {:#x} dipicu",
                                         kb.vkCode

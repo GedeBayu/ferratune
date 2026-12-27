@@ -388,6 +388,25 @@ pub fn apply_profile(name: &str) -> (bool, String) {
         );
     }
     let json_text = build_settings_json(&profile, Some(&settings_path));
+    {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        static LAST_SENT: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+        let mut hasher = DefaultHasher::new();
+        json_text.hash(&mut hasher);
+        let hash = hasher.finish();
+        let mut last = LAST_SENT.lock().unwrap();
+        if *last == Some(hash) {
+            return (
+                true,
+                format!(
+                    "Profil '{}' sudah diterapkan, tidak dikirim ulang.",
+                    profile.name
+                ),
+            );
+        }
+        *last = Some(hash);
+    }
     if let Err(e) = std::fs::write(&settings_path, &json_text) {
         return (false, format!("Gagal menulis settings.json: {e}"));
     }
@@ -422,10 +441,7 @@ pub fn apply_profile(name: &str) -> (bool, String) {
     });
     (
         true,
-        format!(
-            "Profil '{}' dikirim ke RawAccel. Bila writer menolak, dialognya muncul dan alasannya tercatat di log.",
-            profile.name
-        ),
+        format!("Profil '{}' dikirim ke RawAccel.", profile.name),
     )
 }
 

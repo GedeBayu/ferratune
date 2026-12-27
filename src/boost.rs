@@ -545,9 +545,9 @@ pub fn spawn_watcher() {
                     let total = sys.total_memory();
                     let pct = (sys.used_memory() * 100).checked_div(total).unwrap_or(0);
                     let cooled = last_standby
-                        .map(|t| t.elapsed().as_secs() >= 180)
+                        .map(|t| t.elapsed().as_secs() >= 600)
                         .unwrap_or(true);
-                    if pct >= 75 && cooled {
+                    if pct >= 88 && cooled {
                         last_standby = Some(std::time::Instant::now());
                         if purge_standby() {
                             notify(

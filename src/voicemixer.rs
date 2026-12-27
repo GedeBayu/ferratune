@@ -97,11 +97,14 @@ impl VoiceMixer {
             inner.snapshot.input_volume = win::endpoint_volume(true, None);
             let master = inner.snapshot.output_volume;
             if let Some(prev) = inner.last_master {
-                if prev.abs_diff(master) >= 1 {
+                if prev.abs_diff(master) >= 2 {
                     let bound = inner.bound_apps.clone();
                     for app in win::app_volumes() {
                         if let Some(offset) = bound.get(&app.name) {
                             let target = (master as f32 + offset).clamp(0.0, 100.0);
+                            if (app.volume as f32 - target).abs() < 1.0 {
+                                continue;
+                            }
                             win::set_app_volume_f32(app.pid, target / 100.0);
                             let name = &app.name;
                             crate::config::log_line(&format!(

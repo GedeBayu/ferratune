@@ -64,17 +64,20 @@ impl Config {
     }
 }
 
+/// Log keeps only the newest 50 lines so it never grows unbounded.
+pub const LOG_MAX_LINES: usize = 50;
+
 pub fn log_line(msg: &str) {
     if let Some(dir) = dirs::data_local_dir().map(|d| d.join("FerraTune")) {
         let _ = std::fs::create_dir_all(&dir);
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(dir.join("ferratune.log"))
-        {
-            let _ = writeln!(f, "{msg}");
-        }
+        let path = dir.join("ferratune.log");
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let mut lines: Vec<&str> = existing.lines().collect();
+        lines.push(msg);
+        let start = lines.len().saturating_sub(LOG_MAX_LINES);
+        let mut out = lines[start..].join("\n");
+        out.push('\n');
+        let _ = std::fs::write(&path, out);
     }
 }
 

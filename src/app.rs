@@ -52,6 +52,9 @@ pub struct FerraTuneApp {
     quitting: bool,
     hidden_to_tray: bool,
     score_expanded: bool,
+    command_text: String,
+    command_reply: String,
+    checkpoint_status: String,
     // Cleaner state
     cleaner_scans: HashMap<String, ScanResult>,
     cleaner_checked: HashMap<String, bool>,
@@ -183,6 +186,9 @@ impl FerraTuneApp {
             quitting: false,
             hidden_to_tray: false,
             score_expanded: false,
+            command_text: String::new(),
+            command_reply: String::new(),
+            checkpoint_status: String::new(),
             cleaner_scans: HashMap::new(),
             cleaner_checked: cleaner::categories()
                 .iter()
@@ -782,10 +788,25 @@ impl FerraTuneApp {
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
                     theme::snowflake(ui.painter(), rect.center(), 7.0, theme::ACCENT);
-                    ui.label(
-                        RichText::new("Perintah bahasa sehari-hari menyusul di tahap profil…")
-                            .color(theme::TEXT_DIM),
+                    let hint = if self.command_reply.is_empty() {
+                        "Ketik perintah: mode kuliah, bersihkan ram, cek pembaruan…"
+                    } else {
+                        &self.command_reply.clone()
+                    };
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut self.command_text)
+                            .hint_text(hint)
+                            .desired_width(ui.available_width() - 70.0)
+                            .frame(egui::Frame::NONE),
                     );
+                    if ui.input(|i| i.key_pressed(egui::Key::K) && i.modifiers.ctrl) {
+                        edit.request_focus();
+                    }
+                    if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        let cmd = std::mem::take(&mut self.command_text);
+                        self.run_command(&cmd);
+                        edit.request_focus();
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             RichText::new("Ctrl+K")
@@ -956,6 +977,48 @@ impl FerraTuneApp {
                 .color(theme::TEXT),
             );
         });
+    }
+
+    fn run_command(&mut self, input: &str) {
+        match parse_command(input) {
+            Command::Profile(id, name) => {
+                boost::request_profile(id);
+                self.command_reply = format!("Siap, {name} dinyalakan.");
+            }
+            Command::CleanRam => {
+                self.spawn_ram_job(|| {
+                    let ok = boost::full_ram_clean();
+                    RamEvent::Status(if ok {
+                        "Pembersihan RAM penuh selesai.".to_string()
+                    } else {
+                        "Pembersihan RAM penuh gagal; jalankan sebagai administrator.".to_string()
+                    })
+                });
+                self.command_reply = "Membersihkan RAM penuh…".into();
+            }
+            Command::CheckUpdate => {
+                self.config.tab = 7;
+                self.config.save();
+                self.start_update_check();
+                self.command_reply = "Memeriksa pembaruan di Pengaturan…".into();
+            }
+            Command::OpenTab(tab, name) => {
+                self.config.tab = tab;
+                self.config.save();
+                self.command_reply = format!("Membuka {name}.");
+            }
+            Command::Score => {
+                self.config.tab = 0;
+                self.config.save();
+                self.score_expanded = true;
+                self.command_reply = "Rincian Skor Kesehatan dibuka di Dashboard.".into();
+            }
+            Command::Unknown => {
+                self.command_reply =
+                    "Belum paham. Coba: mode valorant/kuliah/santai, bersihkan ram, cek pembaruan, buka cleaner, skor."
+                        .into();
+            }
+        }
     }
 
     fn dashboard(&mut self, ui: &mut egui::Ui) {
@@ -3830,6 +3893,46 @@ impl FerraTuneApp {
         });
         ui.add_space(8.0);
 
+        // Checkpoint
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Checkpoint").strong().color(theme::TEXT));
+            ui.label(
+                RichText::new(
+                    "Simpan konfigurasi FerraTune ke Documents, pulihkan kapan pun. Restore point Windows dibuat bila fitur itu aktif.",
+                )
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Buat Checkpoint").clicked() {
+                    self.checkpoint_status = make_checkpoint(&self.config);
+                }
+                if ui.button("Pulihkan Checkpoint Terakhir").clicked() {
+                    match restore_checkpoint() {
+                        Ok(cfg) => {
+                            self.config = cfg;
+                            self.config.save();
+                            self.checkpoint_status =
+                                "Checkpoint dipulihkan. Pengaturan kembali seperti saat checkpoint dibuat."
+                                    .into();
+                        }
+                        Err(e) => self.checkpoint_status = e,
+                    }
+                }
+            });
+            if !self.checkpoint_status.is_empty() {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(&self.checkpoint_status)
+                        .small()
+                        .color(theme::ACCENT),
+                );
+            }
+        });
+        ui.add_space(10.0);
+
         // Pembaruan
         theme::glass_card().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -4137,6 +4240,115 @@ fn draw_arc_core(ui: &egui::Ui, rect: egui::Rect, score: i32) {
     );
 }
 
+#[derive(Debug, PartialEq)]
+enum Command {
+    Profile(u8, &'static str),
+    CleanRam,
+    CheckUpdate,
+    OpenTab(usize, &'static str),
+    Score,
+    Unknown,
+}
+
+fn parse_command(input: &str) -> Command {
+    let t = input.trim().to_lowercase();
+    if t.contains("valorant") && (t.contains("mode") || t.contains("boost")) {
+        Command::Profile(1, "Mode Valorant")
+    } else if t.contains("kuliah") || t.contains("revit") || t.contains("sketchup") {
+        Command::Profile(2, "Mode Kuliah")
+    } else if t.contains("santai") {
+        Command::Profile(3, "Mode Santai")
+    } else if t.contains("ram") && (t.contains("bersih") || t.contains("clean")) {
+        Command::CleanRam
+    } else if t.contains("pembaruan") || t.contains("update") {
+        Command::CheckUpdate
+    } else if t.contains("skor") || t.contains("kesehatan") {
+        Command::Score
+    } else if t.contains("cleaner") {
+        Command::OpenTab(1, "Cleaner")
+    } else if t.contains("startup") {
+        Command::OpenTab(2, "Startup")
+    } else if t.contains("boost") {
+        Command::OpenTab(3, "Valorant Boost")
+    } else if t.contains("renaccel") || t.contains("mouse") {
+        Command::OpenTab(4, "RenAccel")
+    } else if t.contains("voice") || t.contains("suara") {
+        Command::OpenTab(5, "VoiceMixer")
+    } else if t.contains("keyboard") || t.contains("tombol") {
+        Command::OpenTab(6, "KeyRemapper")
+    } else if t.contains("pengaturan") || t.contains("setting") {
+        Command::OpenTab(7, "Pengaturan")
+    } else if t.contains("dashboard") {
+        Command::OpenTab(0, "Dashboard")
+    } else {
+        Command::Unknown
+    }
+}
+
+fn checkpoint_dir() -> Option<std::path::PathBuf> {
+    dirs::document_dir().map(|d| d.join("FerraTune"))
+}
+
+fn make_checkpoint(config: &Config) -> String {
+    let Some(dir) = checkpoint_dir() else {
+        return "Folder Documents tidak ditemukan.".into();
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return "Gagal membuat folder checkpoint.".into();
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let path = dir.join(format!("checkpoint-{stamp}.json"));
+    let Ok(json) = serde_json::to_string_pretty(config) else {
+        return "Gagal menulis checkpoint.".into();
+    };
+    if std::fs::write(&path, json).is_err() {
+        return "Gagal menulis checkpoint.".into();
+    }
+    let restore = create_restore_point();
+    format!("Checkpoint tersimpan: {}. {restore}", path.display())
+}
+
+fn restore_checkpoint() -> Result<Config, String> {
+    let dir = checkpoint_dir().ok_or("Folder Documents tidak ditemukan.")?;
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map_err(|_| "Belum ada checkpoint.".to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().starts_with("checkpoint-"))
+                .unwrap_or(false)
+        })
+        .collect();
+    files.sort();
+    let last = files.last().ok_or("Belum ada checkpoint.")?;
+    let text = std::fs::read_to_string(last).map_err(|_| "Checkpoint tidak terbaca.")?;
+    serde_json::from_str(&text).map_err(|_| "Checkpoint rusak.".to_string())
+}
+
+#[cfg(windows)]
+fn create_restore_point() -> String {
+    let out = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Checkpoint-Computer -Description 'FerraTune' -RestorePointType 'MODIFY_SETTINGS'",
+        ])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => "Restore point Windows dibuat.".into(),
+        _ => "Restore point Windows tidak dibuat (fitur nonaktif atau butuh administrator).".into(),
+    }
+}
+
+#[cfg(not(windows))]
+fn create_restore_point() -> String {
+    "Restore point hanya di Windows.".into()
+}
+
 fn stat_card(
     ui: &mut egui::Ui,
     title: &str,
@@ -4429,4 +4641,21 @@ fn placeholder(ui: &mut egui::Ui, title: &str) {
             });
         });
     });
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn parses_everyday_commands() {
+        assert_eq!(
+            parse_command("Mode Kuliah"),
+            Command::Profile(2, "Mode Kuliah")
+        );
+        assert_eq!(parse_command("bersihkan ram"), Command::CleanRam);
+        assert_eq!(parse_command("cek pembaruan"), Command::CheckUpdate);
+        assert_eq!(parse_command("skor"), Command::Score);
+        assert_eq!(parse_command("halo apa kabar"), Command::Unknown);
+    }
 }

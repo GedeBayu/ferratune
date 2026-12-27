@@ -8,6 +8,8 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.8: log live satu sink in-memory untuk semua panel,
+  cermin ke ferratune.log maks 50 baris, polling panel 250 ms.
 - v0.2.0-alpha.7: guard dari audit log pemilik — purge standby hanya
   >=88% + jeda 10 menit, VoiceMixer deadband, RenAccel tidak kirim
   ulang profil sama, debounce kombinasi 350 ms, error registry

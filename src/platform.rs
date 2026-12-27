@@ -415,13 +415,17 @@ pub fn install_close_to_tray() {}
 
 /// Open a URL with the OS default handler (browser / mail app).
 /// egui's open_url is a no-op in this native build, so go through
-/// ShellExecute directly. Only http(s) and mailto are accepted.
+/// ShellExecute directly. Only http(s), mailto and the exact ms-screenclip: snipping protocol are accepted.
 #[cfg(windows)]
 pub fn open_url(url: &str) -> bool {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+    if !(url.starts_with("https://")
+        || url.starts_with("http://")
+        || url.starts_with("mailto:")
+        || url == "ms-screenclip:")
+    {
         return false;
     }
     let verb = HSTRING::from("open");
@@ -442,7 +446,11 @@ pub fn open_url(url: &str) -> bool {
 
 #[cfg(not(windows))]
 pub fn open_url(url: &str) -> bool {
-    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+    if !(url.starts_with("https://")
+        || url.starts_with("http://")
+        || url.starts_with("mailto:")
+        || url == "ms-screenclip:")
+    {
         return false;
     }
     std::process::Command::new("xdg-open")

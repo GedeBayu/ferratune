@@ -330,6 +330,15 @@ mod win {
         send_key(vk, false);
     }
 
+    fn is_snip_combo(vks: &[i32]) -> bool {
+        vks.len() == 3
+            && vks.iter().any(|&v| v == VK_LWIN || v == VK_RWIN)
+            && vks
+                .iter()
+                .any(|&v| v == VK_LSHIFT || v == VK_RSHIFT || v == 0x10)
+            && vks.contains(&0x53) // S
+    }
+
     fn send_combo(vks: &[i32]) {
         for &vk in vks {
             send_key(vk, true);
@@ -483,6 +492,20 @@ mod win {
                                     let combo = combo.clone();
                                     std::thread::spawn(move || {
                                         std::thread::sleep(std::time::Duration::from_millis(60));
+                                        if is_snip_combo(&combo) {
+                                            // Injected Win+Shift+S is swallowed when the
+                                            // foreground app owns a global keyboard hook;
+                                            // the official protocol opens snipping anyway.
+                                            if crate::platform::open_url("ms-screenclip:") {
+                                                crate::config::log_line(
+                                                    "KeyRemapper: snipping dibuka via ms-screenclip.",
+                                                );
+                                                return;
+                                            }
+                                            crate::config::log_line(
+                                                "KeyRemapper: ms-screenclip gagal, kembali ke suntikan tombol.",
+                                            );
+                                        }
                                         send_combo(&combo);
                                     });
                                 }

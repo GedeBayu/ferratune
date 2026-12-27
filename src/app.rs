@@ -590,7 +590,7 @@ impl eframe::App for FerraTuneApp {
             }
         }
         self.boost_tick();
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
 
         // Close button -> minimize to tray (when enabled).
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !self.hidden_to_tray {
@@ -3115,7 +3115,7 @@ impl FerraTuneApp {
                                     );
                                 });
                             ui.ctx()
-                                .request_repaint_after(std::time::Duration::from_millis(500));
+                                .request_repaint_after(std::time::Duration::from_millis(250));
                         } else if let Some(text) = &self.accel_preview {
                             crate::platform::copy_to_clipboard(text);
                         }
@@ -3146,7 +3146,7 @@ impl FerraTuneApp {
                             );
                         });
                     ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(500));
+                        .request_repaint_after(std::time::Duration::from_millis(250));
                 } else if let Some(text) = &self.accel_preview {
                     egui::ScrollArea::vertical()
                         .max_height(220.0)
@@ -3391,7 +3391,7 @@ impl FerraTuneApp {
             });
         });
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(500));
+            .request_repaint_after(std::time::Duration::from_millis(250));
     }
 
     fn keyremapper_tab(&mut self, ui: &mut egui::Ui) {
@@ -3882,7 +3882,7 @@ impl FerraTuneApp {
             keyremapper::apply_profile(&self.remap);
         }
         ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs(1));
+            .request_repaint_after(std::time::Duration::from_millis(250));
     }
 
     fn settings(&mut self, ui: &mut egui::Ui) {
@@ -4131,7 +4131,7 @@ impl FerraTuneApp {
             if self.log_expanded {
                 self.log_text = read_log();
                 ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(500));
+                    .request_repaint_after(std::time::Duration::from_millis(250));
                 if self.log_text.is_empty() {
                     ui.label(RichText::new("(log kosong)").small().color(theme::TEXT_DIM));
                 } else {

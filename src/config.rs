@@ -65,19 +65,45 @@ impl Config {
 }
 
 /// Log keeps only the newest 50 lines so it never grows unbounded.
+/// One canonical sink: an in-memory ring every panel reads, mirrored to
+/// ferratune.log in the app data folder. No handle is held open, so the
+/// writer and the UI reader never lock each other out.
 pub const LOG_MAX_LINES: usize = 50;
 
+static LOG_LINES: std::sync::Mutex<Option<std::collections::VecDeque<String>>> =
+    std::sync::Mutex::new(None);
+
+fn log_ring() -> std::sync::MutexGuard<'static, Option<std::collections::VecDeque<String>>> {
+    let mut guard = LOG_LINES.lock().unwrap();
+    if guard.is_none() {
+        let existing = log_path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        let mut ring: std::collections::VecDeque<String> =
+            existing.lines().map(|l| l.to_string()).collect();
+        while ring.len() > LOG_MAX_LINES {
+            ring.pop_front();
+        }
+        *guard = Some(ring);
+    }
+    guard
+}
+
 pub fn log_line(msg: &str) {
-    if let Some(dir) = dirs::data_local_dir().map(|d| d.join("FerraTune")) {
-        let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("ferratune.log");
-        let existing = std::fs::read_to_string(&path).unwrap_or_default();
-        let mut lines: Vec<&str> = existing.lines().collect();
-        lines.push(msg);
-        let start = lines.len().saturating_sub(LOG_MAX_LINES);
-        let mut out = lines[start..].join("\n");
-        out.push('\n');
-        let _ = std::fs::write(&path, out);
+    let snapshot = {
+        let mut guard = log_ring();
+        let ring = guard.as_mut().unwrap();
+        ring.push_back(msg.to_string());
+        while ring.len() > LOG_MAX_LINES {
+            ring.pop_front();
+        }
+        ring.iter().cloned().collect::<Vec<_>>().join("\n")
+    };
+    if let Some(path) = log_path() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(&path, format!("{snapshot}\n"));
     }
 }
 
@@ -86,12 +112,20 @@ pub fn log_path() -> Option<PathBuf> {
 }
 
 pub fn read_log() -> String {
-    log_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+    let guard = log_ring();
+    guard
+        .as_ref()
+        .map(|ring| ring.iter().cloned().collect::<Vec<_>>().join("\n"))
         .unwrap_or_default()
 }
 
 pub fn clear_log() {
+    {
+        let mut guard = log_ring();
+        if let Some(ring) = guard.as_mut() {
+            ring.clear();
+        }
+    }
     if let Some(path) = log_path() {
         let _ = std::fs::write(path, "");
     }

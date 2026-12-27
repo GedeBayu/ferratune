@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (v0.2.0-alpha.5, 2026-12-27)
+## Status terakhir (v0.2.0-alpha.6, 2026-12-27)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -90,6 +90,8 @@ kena batas 403).
   Kuliah belum terkonfirmasi.
 - v0.2.0-alpha.5 (2026-12-27): command bar + checkpoint. Equalizer
   ditolak pemilik (mengubah semua suara). Menunggu uji pemilik.
+- v0.2.0-alpha.6 (2026-12-27): fix Win+Shift+S via ms-screenclip.
+  Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.
 
 Berikutnya, berurutan:

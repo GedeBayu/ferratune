@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.6: perbaikan Win+Shift+S KeyRemapper via protokol
+  ms-screenclip (suntikan ditelan hook keyboard global aplikasi depan),
+  fallback suntikan + log.
 - v0.2.0-alpha.5: command bar berfungsi (Ctrl+K, bahasa sehari-hari,
   parser lokal) + checkpoint konfigurasi dan restore point jujur.
 - v0.2.0-alpha.4: profil skenario otomatis — Mode Valorant (Valorant),

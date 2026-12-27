@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.9: layout KeyRemapper tidak lagi menumpuk — kartu
+  mapping sederhana dan kombinasi ditumpuk vertikal selebar panggung,
+  halaman bisa di-scroll.
 - v0.2.0-alpha.8: log live satu sink in-memory untuk semua panel,
   cermin ke ferratune.log maks 50 baris, polling panel 250 ms.
 - v0.2.0-alpha.7: guard dari audit log pemilik — purge standby hanya

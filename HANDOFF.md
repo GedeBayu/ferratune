@@ -34,7 +34,7 @@ lain. Baca ini dulu sebelum mengubah apa pun.
 - Tidak ada registry cleaner umum, FPS overlay, atau macro. Lihat `ROADMAP.md` dan
   `docs/ARCHITECTURE.md`.
 
-## Status terakhir (v0.2.0-alpha.8, 2026-12-28)
+## Status terakhir (v0.2.0-alpha.9, 2026-12-28)
 
 Semua modul utama sudah tergabung dan sebagian besar teruji di laptop
 pemilik. Prerelease per milestone ada di GitHub Releases; updater dalam
@@ -92,7 +92,9 @@ kena batas 403).
   ditolak pemilik (mengubah semua suara). Snipping terkonfirmasi log pemilik (ms-screenclip terbuka berulang).
 - v0.2.0-alpha.7 (2026-12-28): guard audit log + log 50 baris.
   Menunggu uji pemilik.
-- v0.2.0-alpha.8 (2026-12-28): log live satu sink. Menunggu uji.
+- v0.2.0-alpha.8 (2026-12-28): log live satu sink. Log live terkonfirmasi screenshot pemilik.
+- v0.2.0-alpha.9 (2026-12-28): layout KeyRemapper ditumpuk.
+  Menunggu uji pemilik.
 - v0.2.0-alpha.6 (2026-12-27): fix Win+Shift+S via ms-screenclip.
   Menunggu uji pemilik.
 - Log diagnostik live di semua tab yang punya log.

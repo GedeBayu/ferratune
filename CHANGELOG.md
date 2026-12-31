@@ -8,6 +8,11 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.11: Soundboard natif tahap 1 — tab baru, pad dari
+  berkas audio pemilik (mp3/wav/ogg/flac), output dipilih sendiri
+  (arahkan ke VoiceMeeter Input), monitor lokal, hotkey global per
+  pad, berhenti semua, pad tersimpan antar-restart. Routing per pad
+  dan auto-duck menyusul tahap 2.
 - v0.2.0-alpha.10: tiga penyempurnaan dari eksperimen web Gemini
   (ferratune-web): sens setara di DPI lain pada konverter RenAccel,
   ringkasan total ukuran aplikasi tampil di Deep Uninstaller, dan

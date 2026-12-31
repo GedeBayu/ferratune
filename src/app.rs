@@ -1827,7 +1827,16 @@ impl FerraTuneApp {
             ui.add_space(10.0);
             theme::glass_card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Berkas terbesar").strong().color(theme::TEXT));
+                let largest_total: u64 = analysis.largest_files.iter().map(|(_, sz)| *sz).sum();
+                ui.label(
+                    RichText::new(format!(
+                        "Berkas terbesar — {} berkas, total {}",
+                        analysis.largest_files.len(),
+                        fmt_bytes(largest_total)
+                    ))
+                    .strong()
+                    .color(theme::TEXT),
+                );
                 for (path, size) in &analysis.largest_files {
                     let name = path
                         .file_name()
@@ -2700,6 +2709,7 @@ impl FerraTuneApp {
             };
             let search = self.app_search.to_lowercase();
             let mut shown = 0;
+            let mut shown_size_kb: u64 = 0;
             let mut sorted: Vec<&InstalledApp> = apps
                 .iter()
                 .filter(|a| {
@@ -2718,6 +2728,7 @@ impl FerraTuneApp {
             }
             for app in sorted {
                 shown += 1;
+                shown_size_kb += app.size_kb;
                 theme::glass_card().show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
@@ -2758,9 +2769,12 @@ impl FerraTuneApp {
                 ui.add_space(6.0);
             }
             ui.label(
-                RichText::new(format!("{shown} aplikasi"))
-                    .small()
-                    .color(theme::TEXT_DIM),
+                RichText::new(format!(
+                    "{shown} aplikasi • total ukuran tercatat {}",
+                    fmt_bytes(shown_size_kb * 1024)
+                ))
+                .small()
+                .color(theme::TEXT_DIM),
             );
         });
     }
@@ -3037,6 +3051,30 @@ impl FerraTuneApp {
                             ui.end_row();
                         }
                     });
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Sens setara di DPI lain (rasa aim sama)")
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    let dpi_now = self.accel.profiles[idx].dpi as f64;
+                    for dpi in [400.0, 800.0, 1200.0, 1600.0, 3200.0] {
+                        let sens_eq = if dpi > 0.0 {
+                            self.accel_valo_sens * dpi_now / dpi
+                        } else {
+                            0.0
+                        };
+                        let label = format!("{dpi:.0} DPI = {sens_eq:.3}");
+                        let text = if (dpi - dpi_now).abs() < 1.0 {
+                            RichText::new(label).strong().color(theme::ACCENT)
+                        } else {
+                            RichText::new(label).color(theme::TEXT)
+                        };
+                        ui.label(text);
+                        ui.label(RichText::new("•").color(theme::TEXT_DIM));
+                    }
+                });
             });
             ui.add_space(8.0);
             theme::glass_card().show(ui, |ui| {

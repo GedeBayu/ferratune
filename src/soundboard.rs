@@ -114,7 +114,10 @@ fn play_on_device(pad: &SoundPad, device_name: &str, generation: u64) -> Result<
 /// Play a pad on the chosen output (and the default device when monitor
 /// is on). Errors are logged, never silent.
 pub fn play_pad(pad: SoundPad, output_device: String, monitor: bool) {
-    let generation = PLAY_GENERATION.load(Ordering::SeqCst);
+    // One pad at a time: starting a pad stops whatever is playing,
+    // so pressing the same pad again restarts it from the beginning
+    // instead of stacking copies on top of each other.
+    let generation = PLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let pad_main = pad.clone();
     let device_main = output_device.clone();
     std::thread::spawn(move || {

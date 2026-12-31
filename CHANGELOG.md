@@ -8,6 +8,11 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.10: tiga penyempurnaan dari eksperimen web Gemini
+  (ferratune-web): sens setara di DPI lain pada konverter RenAccel,
+  ringkasan total ukuran aplikasi tampil di Deep Uninstaller, dan
+  total ukuran pada kartu Berkas terbesar. Soundboard dibahas
+  sesudahnya sebagai modul tersendiri.
 - v0.2.0-alpha.9: layout KeyRemapper tidak lagi menumpuk — kartu
   mapping sederhana dan kombinasi ditumpuk vertikal selebar panggung,
   halaman bisa di-scroll.

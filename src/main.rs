@@ -10,6 +10,7 @@ mod keyremapper;
 mod platform;
 mod ram;
 mod renaccel;
+mod soundboard;
 mod startup;
 mod system_info;
 mod theme;

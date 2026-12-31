@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-const TABS: [&str; 8] = [
+const TABS: [&str; 9] = [
     "Dashboard",
     "Cleaner",
     "Startup",
@@ -24,6 +24,7 @@ const TABS: [&str; 8] = [
     "RenAccel",
     "VoiceMixer",
     "KeyRemapper",
+    "Soundboard",
     "Pengaturan",
 ];
 
@@ -137,6 +138,10 @@ pub struct FerraTuneApp {
     ram_services_loaded: bool,
     ram_busy: bool,
     ram_rx: Option<Receiver<RamEvent>>,
+    soundboard: crate::soundboard::SoundboardStore,
+    soundboard_devices: Vec<String>,
+    soundboard_capture: Option<usize>,
+    soundboard_status: String,
     log_expanded: bool,
     log_text: String,
     #[cfg(windows)]
@@ -157,6 +162,7 @@ impl FerraTuneApp {
         log_line("FerraTune started");
         boost::spawn_watcher();
         keyremapper::start();
+        crate::soundboard::spawn_hotkey_watcher();
         {
             let store = renaccel::load_store();
             if store.apply_on_start {
@@ -272,6 +278,10 @@ impl FerraTuneApp {
             ram_services_loaded: false,
             ram_busy: false,
             ram_rx: None,
+            soundboard: crate::soundboard::load_store(),
+            soundboard_devices: Vec::new(),
+            soundboard_capture: None,
+            soundboard_status: String::new(),
             log_expanded: false,
             log_text: String::new(),
             #[cfg(windows)]
@@ -700,11 +710,15 @@ impl eframe::App for FerraTuneApp {
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         self.keyremapper_tab(ui);
                     });
+                } else if self.config.tab == 7 {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        self.soundboard_tab(ui);
+                    });
                 } else {
                     egui::ScrollArea::vertical().show(ui, |ui| match self.config.tab {
                         0 => self.dashboard(ui),
-                        7 => self.settings(ui),
-                        tab => placeholder(ui, TABS[tab.min(7)]),
+                        8 => self.settings(ui),
+                        tab => placeholder(ui, TABS[tab.min(8)]),
                     });
                 }
             });
@@ -3926,6 +3940,187 @@ impl FerraTuneApp {
             .request_repaint_after(std::time::Duration::from_millis(250));
     }
 
+    fn soundboard_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Soundboard").heading().color(theme::TEXT));
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), egui::Sense::hover());
+            theme::snowflake(ui.painter(), rect.center(), 8.0, theme::ACCENT);
+        });
+        ui.label(
+            RichText::new("Pad suara dari berkasmu sendiri, diputar ke output pilihan — arahkan ke VoiceMeeter Input supaya teman di game/Discord mendengarnya. Hotkey bekerja global, termasuk dari dalam game.")
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        ui.add_space(8.0);
+        if self.soundboard_devices.is_empty() {
+            self.soundboard_devices = crate::soundboard::output_devices();
+        }
+        let mut changed = false;
+        theme::glass_card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("OUTPUT").strong().color(theme::TEXT));
+            ui.horizontal(|ui| {
+                let current = if self.soundboard.output_device.is_empty() {
+                    "Default sistem".to_string()
+                } else {
+                    self.soundboard.output_device.clone()
+                };
+                egui::ComboBox::from_id_salt("soundboard_output")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(
+                                self.soundboard.output_device.is_empty(),
+                                "Default sistem",
+                            )
+                            .clicked()
+                        {
+                            self.soundboard.output_device.clear();
+                            changed = true;
+                        }
+                        for name in self.soundboard_devices.clone() {
+                            if ui
+                                .selectable_label(self.soundboard.output_device == name, &name)
+                                .clicked()
+                            {
+                                self.soundboard.output_device = name;
+                                changed = true;
+                            }
+                        }
+                    });
+                if ui.button("Muat ulang perangkat").clicked() {
+                    self.soundboard_devices = crate::soundboard::output_devices();
+                }
+                if ui.button("Berhenti semua").clicked() {
+                    crate::soundboard::stop_all();
+                    self.soundboard_status = "Semua pad dihentikan.".to_string();
+                }
+            });
+            changed |= ui
+                .checkbox(
+                    &mut self.soundboard.monitor,
+                    "Dengar sendiri (monitor di output default)",
+                )
+                .changed();
+            if !self.soundboard_status.is_empty() {
+                ui.label(
+                    RichText::new(&self.soundboard_status)
+                        .small()
+                        .color(theme::ACCENT),
+                );
+            }
+        });
+        ui.add_space(8.0);
+        // Hotkey capture: next key press wins.
+        if let Some(idx) = self.soundboard_capture {
+            ui.label(
+                RichText::new("Tekan tombol untuk hotkey pad ini… (Esc batal)")
+                    .color(theme::ACCENT),
+            );
+            let pressed = ui.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                })
+            });
+            if let Some(key) = pressed {
+                if key == egui::Key::Escape {
+                    self.soundboard_capture = None;
+                } else if let Some(vk) = egui_key_to_vk(key) {
+                    if let Some(pad) = self.soundboard.pads.get_mut(idx) {
+                        pad.hotkey_vk = vk;
+                    }
+                    changed = true;
+                    self.soundboard_capture = None;
+                }
+            }
+        }
+        let mut remove: Option<usize> = None;
+        let mut play: Option<usize> = None;
+        for idx in 0..self.soundboard.pads.len() {
+            theme::glass_card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let pad = &mut self.soundboard.pads[idx];
+                ui.horizontal(|ui| {
+                    if ui.button("▶ Putar").clicked() {
+                        play = Some(idx);
+                    }
+                    changed |= ui
+                        .add(egui::TextEdit::singleline(&mut pad.name).desired_width(180.0))
+                        .changed();
+                    if ui
+                        .button(format!(
+                            "Hotkey: {}",
+                            crate::soundboard::vk_name(pad.hotkey_vk)
+                        ))
+                        .clicked()
+                    {
+                        self.soundboard_capture = Some(idx);
+                    }
+                    if pad.hotkey_vk != 0 && ui.button("Hapus hotkey").clicked() {
+                        pad.hotkey_vk = 0;
+                        changed = true;
+                    }
+                    if ui.button("Hapus pad").clicked() {
+                        remove = Some(idx);
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Volume").small().color(theme::TEXT_DIM));
+                    changed |= ui
+                        .add(egui::Slider::new(&mut pad.volume, 0.0..=1.5).show_value(false))
+                        .changed();
+                    ui.label(RichText::new(&pad.path).small().color(theme::TEXT_DIM));
+                });
+            });
+            ui.add_space(6.0);
+        }
+        if let Some(idx) = play {
+            let pad = self.soundboard.pads[idx].clone();
+            self.soundboard_status = format!("Memutar '{}'.", pad.name);
+            crate::soundboard::play_pad(
+                pad,
+                self.soundboard.output_device.clone(),
+                self.soundboard.monitor,
+            );
+        }
+        if let Some(idx) = remove {
+            let pad = self.soundboard.pads.remove(idx);
+            self.soundboard_status = format!("Pad '{}' dihapus.", pad.name);
+            changed = true;
+        }
+        if ui.button("+ Tambah pad dari berkas audio…").clicked() {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Audio", &["mp3", "wav", "ogg", "flac"])
+                .pick_file()
+            {
+                let name = path
+                    .file_stem()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Pad".to_string());
+                self.soundboard.pads.push(crate::soundboard::SoundPad {
+                    name,
+                    path: path.display().to_string(),
+                    hotkey_vk: 0,
+                    volume: 1.0,
+                });
+                changed = true;
+            }
+        }
+        if self.soundboard.pads.is_empty() {
+            ui.label(
+                RichText::new("Belum ada pad. Tambahkan berkas mp3/wav/ogg/flac milikmu.")
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+        }
+        if changed {
+            crate::soundboard::save_store(&self.soundboard);
+        }
+    }
+
     fn settings(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Pengaturan").heading().color(theme::TEXT));
@@ -4317,8 +4512,10 @@ fn parse_command(input: &str) -> Command {
         Command::OpenTab(5, "VoiceMixer")
     } else if t.contains("keyboard") || t.contains("tombol") {
         Command::OpenTab(6, "KeyRemapper")
+    } else if t.contains("soundboard") {
+        Command::OpenTab(7, "Soundboard")
     } else if t.contains("pengaturan") || t.contains("setting") {
-        Command::OpenTab(7, "Pengaturan")
+        Command::OpenTab(8, "Pengaturan")
     } else if t.contains("dashboard") {
         Command::OpenTab(0, "Dashboard")
     } else {
@@ -4528,6 +4725,67 @@ fn telemetry_row(ui: &mut egui::Ui, label: &str, value: &str, history: &VecDeque
 /// Geometric module icons drawn with the painter, so no icon font is
 /// needed: dashboard rings, cleaner sparkle, startup power, boost
 /// bolt, accel mouse, mixer bars, remapper keys, settings gear.
+fn egui_key_to_vk(key: egui::Key) -> Option<u32> {
+    use egui::Key::*;
+    Some(match key {
+        A => 0x41,
+        B => 0x42,
+        C => 0x43,
+        D => 0x44,
+        E => 0x45,
+        F => 0x46,
+        G => 0x47,
+        H => 0x48,
+        I => 0x49,
+        J => 0x4A,
+        K => 0x4B,
+        L => 0x4C,
+        M => 0x4D,
+        N => 0x4E,
+        O => 0x4F,
+        P => 0x50,
+        Q => 0x51,
+        R => 0x52,
+        S => 0x53,
+        T => 0x54,
+        U => 0x55,
+        V => 0x56,
+        W => 0x57,
+        X => 0x58,
+        Y => 0x59,
+        Z => 0x5A,
+        Num0 => 0x30,
+        Num1 => 0x31,
+        Num2 => 0x32,
+        Num3 => 0x33,
+        Num4 => 0x34,
+        Num5 => 0x35,
+        Num6 => 0x36,
+        Num7 => 0x37,
+        Num8 => 0x38,
+        Num9 => 0x39,
+        F1 => 0x70,
+        F2 => 0x71,
+        F3 => 0x72,
+        F4 => 0x73,
+        F5 => 0x74,
+        F6 => 0x75,
+        F7 => 0x76,
+        F8 => 0x77,
+        F9 => 0x78,
+        F10 => 0x79,
+        F11 => 0x7A,
+        F12 => 0x7B,
+        Insert => 0x2D,
+        Delete => 0x2E,
+        Home => 0x24,
+        End => 0x23,
+        PageUp => 0x21,
+        PageDown => 0x22,
+        _ => return None,
+    })
+}
+
 fn draw_module_icon(painter: &egui::Painter, c: egui::Pos2, index: usize, color: Color32) {
     let stroke = Stroke::new(2.0, color);
     match index {
@@ -4602,6 +4860,27 @@ fn draw_module_icon(painter: &egui::Painter, c: egui::Pos2, index: usize, color:
                 ],
                 stroke,
             );
+        }
+        7 => {
+            // Speaker with sound arcs.
+            let pts = vec![
+                egui::pos2(c.x - 10.0, c.y - 4.0),
+                egui::pos2(c.x - 5.0, c.y - 4.0),
+                egui::pos2(c.x + 1.0, c.y - 10.0),
+                egui::pos2(c.x + 1.0, c.y + 10.0),
+                egui::pos2(c.x - 5.0, c.y + 4.0),
+                egui::pos2(c.x - 10.0, c.y + 4.0),
+            ];
+            painter.add(egui::Shape::closed_line(pts, stroke));
+            for r in [6.0, 10.0] {
+                let arc: Vec<egui::Pos2> = (0..=12)
+                    .map(|i| {
+                        let a = -0.9 + (i as f32 / 12.0) * 1.8;
+                        egui::pos2(c.x + 2.0 + r * a.cos(), c.y + r * a.sin())
+                    })
+                    .collect();
+                painter.add(egui::Shape::line(arc, stroke));
+            }
         }
         _ => {
             painter.circle_stroke(c, 5.0, stroke);

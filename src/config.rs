@@ -5,6 +5,9 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct Config {
     pub tab: usize,
+    /// Soundboard tab inserted before Pengaturan in alpha.11; old
+    /// saved tab 7 meant Pengaturan, now 8.
+    pub tab_migrated_soundboard: bool,
     /// Long lists start closed; the open/closed state is remembered.
     pub processes_expanded: bool,
     pub minimize_to_tray: bool,
@@ -23,6 +26,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             tab: 0,
+            tab_migrated_soundboard: true,
             processes_expanded: false,
             minimize_to_tray: true,
             auto_update_check: true,
@@ -46,10 +50,18 @@ fn config_path() -> Option<PathBuf> {
 
 impl Config {
     pub fn load() -> Self {
-        config_path()
+        let mut cfg: Self = config_path()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if !cfg.tab_migrated_soundboard {
+            if cfg.tab == 7 {
+                cfg.tab = 8;
+            }
+            cfg.tab_migrated_soundboard = true;
+            cfg.save();
+        }
+        cfg
     }
 
     pub fn save(&self) {

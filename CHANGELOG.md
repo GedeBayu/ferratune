@@ -8,6 +8,10 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.12: perbaikan hotkey Soundboard — angka baris atas
+  dan numpad dianggap tombol yang sama, label hotkey diperjelas,
+  pemantau hotkey mencatat log saat aktif, glyph tombol Putar yang
+  tidak tampil dihapus.
 - v0.2.0-alpha.11: Soundboard natif tahap 1 — tab baru, pad dari
   berkas audio pemilik (mp3/wav/ogg/flac), output dipilih sendiri
   (arahkan ke VoiceMeeter Input), monitor lokal, hotkey global per

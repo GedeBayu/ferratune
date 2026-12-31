@@ -8,6 +8,9 @@ dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/)
 
 ### Added
 
+- v0.2.0-alpha.13: Soundboard satu pad dalam satu waktu — menekan
+  pad yang sama mengulang dari awal, pad lain menghentikan pad
+  sebelumnya, tidak ada suara bertumpuk.
 - v0.2.0-alpha.12: perbaikan hotkey Soundboard — angka baris atas
   dan numpad dianggap tombol yang sama, label hotkey diperjelas,
   pemantau hotkey mencatat log saat aktif, glyph tombol Putar yang

@@ -136,6 +136,7 @@ pub fn play_pad(pad: SoundPad, output_device: String, monitor: bool) {
 /// without restart.
 #[cfg(windows)]
 pub fn spawn_hotkey_watcher() {
+    crate::config::log_line("Soundboard: pemantau hotkey global aktif.");
     std::thread::spawn(|| {
         let mut was_down: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
         loop {
@@ -145,11 +146,17 @@ pub fn spawn_hotkey_watcher() {
                 if pad.hotkey_vk == 0 {
                     continue;
                 }
-                let down = unsafe {
-                    windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(
-                        pad.hotkey_vk as i32,
-                    ) < 0
+                // Top-row digits and numpad digits count as the same
+                // hotkey, whichever one the owner presses.
+                let alt_vk = match pad.hotkey_vk {
+                    0x30..=0x39 => Some(pad.hotkey_vk + 0x30),
+                    0x60..=0x69 => Some(pad.hotkey_vk - 0x30),
+                    _ => None,
                 };
+                let key_down = |vk: u32| unsafe {
+                    windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk as i32) < 0
+                };
+                let down = key_down(pad.hotkey_vk) || alt_vk.map(key_down).unwrap_or(false);
                 let prev = was_down.insert(pad.hotkey_vk, down).unwrap_or(false);
                 if down && !prev {
                     crate::config::log_line(&format!("Soundboard: hotkey pad '{}'.", pad.name));
@@ -167,7 +174,8 @@ pub fn vk_name(vk: u32) -> String {
     match vk {
         0 => "Belum ada".to_string(),
         0x70..=0x7B => format!("F{}", vk - 0x6F),
-        0x60..=0x69 => format!("Num{}", vk - 0x60),
+        0x30..=0x39 => format!("{} (angka/numpad)", vk - 0x30),
+        0x60..=0x69 => format!("{} (angka/numpad)", vk - 0x60),
         _ => {
             if let Some(c) = char::from_u32(vk) {
                 if c.is_ascii_alphanumeric() {

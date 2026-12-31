@@ -4044,7 +4044,7 @@ impl FerraTuneApp {
                 ui.set_width(ui.available_width());
                 let pad = &mut self.soundboard.pads[idx];
                 ui.horizontal(|ui| {
-                    if ui.button("▶ Putar").clicked() {
+                    if ui.button("Putar").clicked() {
                         play = Some(idx);
                     }
                     changed |= ui
